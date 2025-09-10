@@ -31,53 +31,28 @@ jobs:
             flutter create . --platforms=ios
           fi
 
-      # 6️⃣ Install Flutter dependencies first
+      # 6️⃣ Install Flutter dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      # 7️⃣ Ensure Podfile exists and has iOS 13.0+
-      - name: Determine & enforce iOS deployment target (fast path 16.0)
+      # 7️⃣ Ensure Podfile exists and has iOS 14.0 platform + GoogleMaps
+      - name: Setup Podfile
         run: |
-          # You can change 16.0 to 15.0 or any other version if you prefer
-          MIN_IOS="16.0"
-          echo "Using MIN_IOS=$MIN_IOS"
+          cat > ios/Podfile << 'EOF'
+          platform :ios, '14.0'
 
-          # Patch Podfile (set platform)
-          if [ -f ios/Podfile ]; then
-            sed -i.bak "s/platform :ios, '.*'/platform :ios, '$MIN_IOS'/" ios/Podfile || true
-          else
-            cat > ios/Podfile <<EOF
-          platform :ios, '$MIN_IOS'
-          use_frameworks!
+          use_frameworks! :linkage => :static
           use_modular_headers!
 
           target 'Runner' do
             flutter_application_path = '../'
             eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))
+            pod 'GoogleMaps', '~> 8.4'
           end
           EOF
-              fi
-
-          # Force Runner.xcodeproj target to MIN_IOS
-          sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+/IPHONEOS_DEPLOYMENT_TARGET = $MIN_IOS/g" ios/Runner.xcodeproj/project.pbxproj || true
-
-          # Patch all Flutter-generated xcconfig files
-          find ios/Flutter -name "*.xcconfig" -type f -exec sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+/IPHONEOS_DEPLOYMENT_TARGET = $MIN_IOS/g" {} \; || true
-
-          echo "--- Podfile after patch ---"
           cat ios/Podfile
 
-
-      # 8️⃣ Force Xcode project deployment target to 13.0
-      - name: Force Xcode project deployment target
-        run: |
-          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
-
-      # 9️⃣ Generate iOS build files (creates ios/Flutter/Generated.xcconfig etc.)
-      - name: Run initial iOS build
-        run: flutter build ios --release --no-codesign
-
-      # 🔟 Install CocoaPods
+      # 8️⃣ Install CocoaPods (creates Runner.xcworkspace)
       - name: Install CocoaPods
         run: |
           cd ios
@@ -85,12 +60,15 @@ jobs:
           pod install --verbose
           cd ..
 
-      # 1️⃣1️⃣ Build iOS IPA (unsigned)
+      # 9️⃣ Build iOS IPA (unsigned, using workspace)
       - name: Build iOS IPA (unsigned)
-        run: flutter build ipa --release --no-codesign
-      
-      # ✅ Package an UNSIGNED IPA by zipping the .app (no Team required)
-      - name: Package unsigned IPA from archive
+        run: |
+          flutter build ipa --release --no-codesign \
+            --export-options-plist=ios/ExportOptions.plist || true
+          ls -R build/ios
+
+      # 🔟 Package unsigned IPA manually if needed
+      - name: Package unsigned IPA
         run: |
           APP_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           OUT_DIR="build/ios/ipa"
@@ -104,7 +82,7 @@ jobs:
           (cd "$OUT_DIR" && /usr/bin/zip -r Runner-unsigned.ipa Payload)
           ls -lah "$OUT_DIR"
 
-      # 1️⃣2️⃣ Upload IPA artifact
+      # 1️⃣1️⃣ Upload IPA artifact
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
