@@ -1,48 +1,103 @@
-name: Build iOS .ipa
+name: Build iOS IPA (Flutter 3.35.3)
 
 on:
-  workflow_dispatch:   # lets you trigger manually from GitHub UI
+  workflow_dispatch:
 
 jobs:
-  build:
+  build-ios:
     runs-on: macos-latest
 
     steps:
-      # Checkout your repo
+      # 1️⃣ Checkout repository
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # Install Flutter
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.22.0'   # or your Flutter version
+      # 2️⃣ Install Flutter 3.35.3
+      - name: Install Flutter
+        run: git clone -b stable https://github.com/flutter/flutter.git /tmp/flutter
 
-      # Get dependencies
+      # 3️⃣ Add Flutter to PATH
+      - name: Add Flutter to PATH
+        run: echo "/tmp/flutter/bin" >> $GITHUB_PATH
+
+      # 4️⃣ Verify Flutter & Dart
+      - name: Verify Flutter & Dart
+        run: flutter --version
+
+      # 5️⃣ Create iOS project if missing
+      - name: Create iOS project
+        run: |
+          if [ ! -d ios ]; then
+            flutter create . --platforms=ios
+          fi
+
+      # 6️⃣ Install Flutter dependencies first
       - name: Install dependencies
         run: flutter pub get
 
-      # Build iOS app
-      - name: Build iOS release
+      # 7️⃣ Ensure Podfile exists and has iOS 14.0 platform
+      - name: Force Podfile to iOS 14.0
+        run: |
+          if [ ! -f ios/Podfile ]; then
+            {
+              echo "platform :ios, '14.0'"
+              echo ""
+              echo "use_frameworks!"
+              echo "use_modular_headers!"
+              echo ""
+              echo "target 'Runner' do"
+              echo "  flutter_application_path = '../'"
+              echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))"
+              echo "end"
+            } > ios/Podfile
+          else
+            grep -q "platform :ios" ios/Podfile \
+              && sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile \
+              || (echo "platform :ios, '14.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile)
+          fi
+          echo "--- Podfile contents ---"
+          cat ios/Podfile
+
+      # 8️⃣ Force Xcode project deployment target to 14.0
+      - name: Force Xcode project deployment target
+        run: |
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
+
+      # 9️⃣ Generate iOS build files (creates ios/Flutter/Generated.xcconfig etc.)
+      - name: Run initial iOS build
         run: flutter build ios --release --no-codesign
 
-      # Archive .ipa
-      - name: Create IPA
+      # 🔟 Install CocoaPods
+      - name: Install CocoaPods
         run: |
-          mkdir -p build/ios/ipa
-          xcodebuild -workspace ios/Runner.xcworkspace \
-            -scheme Runner \
-            -sdk iphoneos \
-            -configuration Release \
-            -archivePath build/ios/Runner.xcarchive archive
-          xcodebuild -exportArchive \
-            -archivePath build/ios/Runner.xcarchive \
-            -exportPath build/ios/ipa \
-            -exportOptionsPlist ios/exportOptions.plist || true
+          cd ios
+          pod repo update
+          pod install --verbose
+          cd ..
 
-      # Upload as artifact
+      # 1️⃣1️⃣ Build iOS IPA (unsigned)
+      - name: Build iOS IPA (unsigned)
+        run: flutter build ipa --release --no-codesign
+      
+      # ✅ Package an UNSIGNED IPA by zipping the .app (no Team required)
+      - name: Package unsigned IPA from archive
+        run: |
+          APP_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          OUT_DIR="build/ios/ipa"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Runner.app not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR/Payload"
+          cp -R "$APP_PATH" "$OUT_DIR/Payload/"
+          (cd "$OUT_DIR" && /usr/bin/zip -r Runner-unsigned.ipa Payload)
+          ls -lah "$OUT_DIR"
+
+
+      # 1️⃣2️⃣ Upload IPA artifact
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: ios-build
-          path: build/ios/ipa
+          path: build/ios/ipa/*.ipa
