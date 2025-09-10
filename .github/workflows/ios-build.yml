@@ -24,78 +24,32 @@ jobs:
       - name: Verify Flutter & Dart
         run: flutter --version
 
-      # 5️⃣ Create iOS project if missing
-      - name: Create iOS project
-        run: |
-          if [ ! -d ios ]; then
-            flutter create . --platforms=ios
-          fi
-
-      # 6️⃣ Install Flutter dependencies first
-      - name: Clean iOS build
-        run: flutter clean
+      # 5️⃣ Install dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Update Podfile to iOS 14
-        run: |
-          if [ -f ios/Podfile ]; then
-            sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile
-          else
-            echo "platform :ios, '14.0'" > ios/Podfile
-          fi
-          cat ios/Podfile
-      - name: Install CocoaPods
-        run: |
-          cd ios
-          pod deintegrate
-          pod repo update
-          pod install --verbose
-          cd ..
-
-      - name: Show installed pods
-        run: |
-          cd ios
-          pod list
-
-      # 7️⃣ Ensure Podfile exists and has iOS 14.0 platform
-      - name: Force Podfile to iOS 14.0
+      # 6️⃣ Force Podfile & iOS Deployment Target to 14.0
+      - name: Patch Podfile + Xcode project
         run: |
           if [ ! -f ios/Podfile ]; then
-            {
-              echo "platform :ios, '14.0'"
-              echo ""
-              echo "use_frameworks!"
-              echo "use_modular_headers!"
-              echo ""
-              echo "target 'Runner' do"
-              echo "  flutter_application_path = '../'"
-              echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))"
-              echo "  pod 'GoogleMaps', '~> 8.4'"
-              echo "end"
-            } > ios/Podfile
+            echo "platform :ios, '14.0'" > ios/Podfile
+            echo "use_frameworks!" >> ios/Podfile
+            echo "use_modular_headers!" >> ios/Podfile
+            echo "target 'Runner' do" >> ios/Podfile
+            echo "  flutter_application_path = '../'" >> ios/Podfile
+            echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))" >> ios/Podfile
+            echo "end" >> ios/Podfile
           else
-            grep -q "platform :ios" ios/Podfile \
-              && sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile \
-              || (echo "platform :ios, '14.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile)
-            
-            # Ensure GoogleMaps is added
-            grep -q "pod 'GoogleMaps'" ios/Podfile \
-              || echo "  pod 'GoogleMaps', '~> 8.4'" >> ios/Podfile
+            sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile || true
           fi
-          echo "--- Podfile contents ---"
+
+          # Force Runner.xcodeproj target to 14.0
+          sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" ios/Runner.xcodeproj/project.pbxproj
+
+          echo "--- Podfile after patch ---"
           cat ios/Podfile
 
-      # 8️⃣ Force Xcode project deployment target to 14.0
-      - name: Force Xcode project deployment target
-        run: |
-          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
-
-      # 9️⃣ Generate iOS build files (creates ios/Flutter/Generated.xcconfig etc.)
-      - name: Run initial iOS build
-        run: flutter build ios --release --no-codesign
-
-      # 🔟 Install CocoaPods
+      # 7️⃣ Install CocoaPods
       - name: Install CocoaPods
         run: |
           cd ios
@@ -103,27 +57,22 @@ jobs:
           pod install --verbose
           cd ..
 
-      # 1️⃣1️⃣ Build iOS IPA (unsigned)
+      # 8️⃣ Build iOS IPA (unsigned)
       - name: Build iOS IPA (unsigned)
         run: flutter build ipa --release --no-codesign
-      
-      # ✅ Package an UNSIGNED IPA by zipping the .app (no Team required)
-      - name: Package unsigned IPA from archive
+
+      # 9️⃣ Package unsigned IPA
+      - name: Package unsigned IPA
         run: |
           APP_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           OUT_DIR="build/ios/ipa"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "Runner.app not found at $APP_PATH"
-            exit 1
-          fi
           rm -rf "$OUT_DIR"
           mkdir -p "$OUT_DIR/Payload"
           cp -R "$APP_PATH" "$OUT_DIR/Payload/"
           (cd "$OUT_DIR" && /usr/bin/zip -r Runner-unsigned.ipa Payload)
           ls -lah "$OUT_DIR"
 
-
-      # 1️⃣2️⃣ Upload IPA artifact
+      # 🔟 Upload IPA
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
