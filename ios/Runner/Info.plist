@@ -49,11 +49,5 @@
 	<string>App needs access to your location for maps.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>App needs access to your location for maps.</string>
-
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>	
 </dict>
 </plist>
