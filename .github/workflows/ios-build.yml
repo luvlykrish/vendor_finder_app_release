@@ -24,43 +24,65 @@ jobs:
       - name: Verify Flutter & Dart
         run: flutter --version
 
-      # 5️⃣ Install dependencies
+      # 5️⃣ Create iOS project if missing
+      - name: Create iOS project
+        run: |
+          if [ ! -d ios ]; then
+            flutter create . --platforms=ios
+          fi
+
+      # 6️⃣ Install Flutter dependencies first
       - name: Install dependencies
         run: flutter pub get
 
-      # 6️⃣ Patch Podfile & Deployment Target
-      - name: Detect required iOS deployment target from plugin podspec and enforce it
+      # 7️⃣ Ensure Podfile exists and has iOS 13.0+
+      - name: Force Podfile to iOS 13.0
         run: |
-          # default fallback
-          FALLBACK="14.0"
-
-          # try to read plugin podspec for google_maps_flutter_ios
-          PODSPEC="ios/.symlinks/plugins/google_maps_flutter_ios/ios/google_maps_flutter_ios.podspec"
-          REQUIRED="$FALLBACK"
-          if [ -f "$PODSPEC" ]; then
-            # try to extract an explicit ios deployment target
-            REQ=$(grep -E "s\\.ios\\.deployment_target|s\\.ios\\.deployment_target\\s*=" -n "$PODSPEC" 2>/dev/null | sed -E "s/.*['\"]([0-9]+\.[0-9]+)['\"].*/\1/" | head -n1)
-            if [ -n "$REQ" ]; then
-              REQUIRED="$REQ"
-            else
-              # Try to detect GoogleMaps dependency and infer
-              grep -q "GoogleMaps" "$PODSPEC" && REQUIRED="$FALLBACK"
-            fi
+          if [ ! -f ios/Podfile ]; then
+            {
+              echo "platform :ios, '13.0'"
+              echo ""
+              echo "use_frameworks! :linkage => :static"
+              echo "use_modular_headers!"
+              echo ""
+              echo "target 'Runner' do"
+              echo "  flutter_application_path = '../'"
+              echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))"
+              echo "  pod 'GoogleMaps', '~> 8.4'"
+              echo "end"
+            } > ios/Podfile
           else
-            echo "Podspec not found at $PODSPEC; using fallback $FALLBACK"
+            # Force platform :ios, '13.0'
+            grep -q "platform :ios" ios/Podfile \
+              && sed -i.bak "s/platform :ios, '.*'/platform :ios, '13.0'/" ios/Podfile \
+              || (echo "platform :ios, '13.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile)
+
+            # Ensure frameworks are static
+            grep -q "use_frameworks!" ios/Podfile || sed -i '' "1i\\
+            use_frameworks! :linkage => :static
+            " ios/Podfile
+
+                        grep -q "use_modular_headers!" ios/Podfile || sed -i '' "2i\\
+            use_modular_headers!
+            " ios/Podfile
+
+            # Ensure GoogleMaps is added
+            grep -q "pod 'GoogleMaps'" ios/Podfile \
+              || echo "  pod 'GoogleMaps', '~> 8.4'" >> ios/Podfile
           fi
-
-          echo "Detected required iOS deployment target: $REQUIRED"
-
-          # apply same patches as before
-          sed -i.bak "s/platform :ios, '.*'/platform :ios, '$REQUIRED'/" ios/Podfile || true
-          sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+/IPHONEOS_DEPLOYMENT_TARGET = $REQUIRED/g" ios/Runner.xcodeproj/project.pbxproj || true
-          find ios/Flutter -name "*.xcconfig" -type f -exec sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+/IPHONEOS_DEPLOYMENT_TARGET = $REQUIRED/g" {} \; || true
-          echo "--- Podfile after patch ---"
+          echo "--- Podfile contents ---"
           cat ios/Podfile
 
+      # 8️⃣ Force Xcode project deployment target to 13.0
+      - name: Force Xcode project deployment target
+        run: |
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
 
-      # 7️⃣ Install CocoaPods
+      # 9️⃣ Generate iOS build files (creates ios/Flutter/Generated.xcconfig etc.)
+      - name: Run initial iOS build
+        run: flutter build ios --release --no-codesign
+
+      # 🔟 Install CocoaPods
       - name: Install CocoaPods
         run: |
           cd ios
@@ -68,22 +90,26 @@ jobs:
           pod install --verbose
           cd ..
 
-      # 8️⃣ Build iOS IPA (unsigned)
+      # 1️⃣1️⃣ Build iOS IPA (unsigned)
       - name: Build iOS IPA (unsigned)
         run: flutter build ipa --release --no-codesign
-
-      # 9️⃣ Package unsigned IPA
-      - name: Package unsigned IPA
+      
+      # ✅ Package an UNSIGNED IPA by zipping the .app (no Team required)
+      - name: Package unsigned IPA from archive
         run: |
           APP_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           OUT_DIR="build/ios/ipa"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Runner.app not found at $APP_PATH"
+            exit 1
+          fi
           rm -rf "$OUT_DIR"
           mkdir -p "$OUT_DIR/Payload"
           cp -R "$APP_PATH" "$OUT_DIR/Payload/"
           (cd "$OUT_DIR" && /usr/bin/zip -r Runner-unsigned.ipa Payload)
           ls -lah "$OUT_DIR"
 
-      # 🔟 Upload IPA
+      # 1️⃣2️⃣ Upload IPA artifact
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
