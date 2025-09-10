@@ -32,12 +32,10 @@ jobs:
           fi
 
       # 6️⃣ Install Flutter dependencies first
-      - name: Install dependencies
-        run: flutter pub get
-
       - name: Clean iOS build
         run: flutter clean
-
+      - name: Install dependencies
+        run: flutter pub get
       - name: Install CocoaPods
         run: |
           cd ios
