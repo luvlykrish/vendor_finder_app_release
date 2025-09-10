@@ -8,11 +8,9 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      # 1️⃣ Checkout repo
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 2️⃣ Install Flutter
       - name: Install Flutter
         run: git clone -b stable https://github.com/flutter/flutter.git /tmp/flutter
 
@@ -22,11 +20,10 @@ jobs:
       - name: Verify Flutter
         run: flutter --version
 
-      # 3️⃣ Get dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      # 4️⃣ Ensure Podfile exists and has iOS 14.0
+      # 🔥 Force Podfile to iOS 14.0
       - name: Patch Podfile
         run: |
           if [ ! -f ios/Podfile ]; then
@@ -41,33 +38,33 @@ jobs:
             end
           EOF
           else
-            sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile || echo "platform :ios, '14.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile
+            sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile || true
+            grep -q "platform :ios" ios/Podfile || echo "platform :ios, '14.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile
           fi
           echo "--- Podfile ---"
           cat ios/Podfile
 
-      # 5️⃣ Sync iOS deployment target everywhere
-      - name: Force iOS 14.0 deployment target
+      # 🔥 Fix deployment target in Xcode project & Flutter framework plist
+      - name: Force iOS 14.0 everywhere
         run: |
           /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" ios/Flutter/AppFrameworkInfo.plist || true
           sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 12.0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
+          grep -R "IPHONEOS_DEPLOYMENT_TARGET" ios/Runner.xcodeproj/project.pbxproj | head -n 5
 
-      # 6️⃣ Build iOS
-      - name: Build iOS app
+      - name: Build iOS (prepare)
         run: flutter build ios --release --no-codesign
 
-      # 7️⃣ Install CocoaPods
       - name: Install CocoaPods
         run: |
           cd ios
-          pod install --repo-update
+          pod repo update
+          pod install --verbose
           cd ..
 
-      # 8️⃣ Build unsigned IPA
       - name: Build IPA
         run: flutter build ipa --release --no-codesign
 
-      # 9️⃣ Upload artifact
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
