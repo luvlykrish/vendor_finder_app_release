@@ -20,12 +20,12 @@ jobs:
       - name: Add Flutter to PATH
         run: echo "/tmp/flutter/bin" >> $GITHUB_PATH
 
-      # 4️⃣ Verify Flutter & Dart
-      - name: Verify Flutter & Dart
+      # 4️⃣ Verify Flutter
+      - name: Verify Flutter
         run: flutter --version
 
-      # 5️⃣ Create iOS project if missing
-      - name: Create iOS project
+      # 5️⃣ Ensure iOS folder exists
+      - name: Create iOS project if missing
         run: |
           if [ ! -d ios ]; then
             flutter create . --platforms=ios
@@ -35,36 +35,65 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # 7️⃣ Generate iOS build files
-      - name: Generate iOS build files
+      # 7️⃣ Force Podfile to iOS 14.0
+      - name: Ensure iOS deployment target 14.0
+        run: |
+          cd ios
+          if [ ! -f Podfile ]; then
+            echo "platform :ios, '14.0'" > Podfile
+            echo "use_frameworks!" >> Podfile
+            echo "use_modular_headers!" >> Podfile
+            echo "" >> Podfile
+            echo "target 'Runner' do" >> Podfile
+            echo "  flutter_application_path = '../'" >> Podfile
+            echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))" >> Podfile
+            echo "end" >> Podfile
+          else
+            sed -i '' "s/platform :ios, '.*'/platform :ios, '14.0'/" Podfile || \
+            (echo "platform :ios, '14.0'" | cat - Podfile > tmp && mv tmp Podfile)
+          fi
+          cd ..
+
+      # 8️⃣ Also fix AppFrameworkInfo.plist to 14.0
+      - name: Patch AppFrameworkInfo.plist
+        run: |
+          PLIST="ios/Flutter/AppFrameworkInfo.plist"
+          if [ -f "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" "$PLIST" || true
+          fi
+
+      # 9️⃣ Run initial iOS build (generate Xcode workspace)
+      - name: Run initial iOS build
         run: flutter build ios --release --no-codesign
 
-      # 8️⃣ Install CocoaPods
+      # 🔟 Install CocoaPods
       - name: Install CocoaPods
         run: |
           cd ios
-          pod deintegrate
           pod repo update
           pod install --verbose
           cd ..
 
-      # 9️⃣ Build iOS archive (no codesign)
-      - name: Build iOS archive (unsigned)
-        run: |
-          xcodebuild -workspace ios/Runner.xcworkspace \
-            -scheme Runner \
-            -configuration Release \
-            -sdk iphoneos \
-            -archivePath build/ios/Runner.xcarchive \
-            archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      # 1️⃣1️⃣ Build iOS IPA (unsigned)
+      - name: Build iOS IPA (unsigned)
+        run: flutter build ipa --release --no-codesign
 
-      # 🔟 Package unsigned IPA manually
+      # 1️⃣2️⃣ Package IPA manually if needed
       - name: Package unsigned IPA
         run: |
+          APP_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           OUT_DIR="build/ios/ipa"
-          APP_PATH="build/ios/Runner.xcarchive/Products/Applications/Runner.app"
-          rm -rf "$OUT_DIR"
-          mkdir -p "$OUT_DIR/Payload"
-          cp -R "$APP_PATH" "$OUT_DIR/Payload/"
-          (cd "$OUT_DIR" && zip -r Runner-unsigned.ipa Payload)
-          ls -lah "$OUT_DIR"
+          if [ -d "$APP_PATH" ]; then
+            rm -rf "$OUT_DIR"
+            mkdir -p "$OUT_DIR/Payload"
+            cp -R "$APP_PATH" "$OUT_DIR/Payload/"
+            (cd "$OUT_DIR" && /usr/bin/zip -r Runner-unsigned.ipa Payload)
+          fi
+          ls -lah "$OUT_DIR" || true
+
+      # 1️⃣3️⃣ Upload IPA artifact
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build
+          path: build/ios/ipa/*.ipa
