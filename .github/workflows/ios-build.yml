@@ -70,8 +70,25 @@ jobs:
       - name: Build IPA
         run: flutter build ipa --release --no-codesign
 
+      # ✅ Package IPA from the .xcarchive
+      - name: Package IPA
+        run: |
+          ARCHIVE_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          OUT_DIR="build/ios/ipa"
+          mkdir -p "$OUT_DIR/Payload"
+          if [ ! -d "$ARCHIVE_PATH" ]; then
+            echo "Runner.app not found at $ARCHIVE_PATH"
+            exit 1
+          fi
+          cp -R "$ARCHIVE_PATH" "$OUT_DIR/Payload/"
+          cd "$OUT_DIR"
+          zip -r Runner-unsigned.ipa Payload
+          cd -
+
+      # 📤 Upload IPA artifact
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: ios-build
-          path: build/ios/ipa/*.ipa
+          path: build/ios/ipa/Runner-unsigned.ipa
+
