@@ -48,12 +48,17 @@ jobs:
               echo "target 'Runner' do"
               echo "  flutter_application_path = '../'"
               echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))"
+              echo "  pod 'GoogleMaps', '~> 8.4'"
               echo "end"
             } > ios/Podfile
           else
             grep -q "platform :ios" ios/Podfile \
               && sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile \
               || (echo "platform :ios, '14.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile)
+            
+            # Ensure GoogleMaps is added
+            grep -q "pod 'GoogleMaps'" ios/Podfile \
+              || echo "  pod 'GoogleMaps', '~> 8.4'" >> ios/Podfile
           fi
           echo "--- Podfile contents ---"
           cat ios/Podfile
