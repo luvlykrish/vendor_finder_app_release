@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "943871096060",
+    "project_id": "vendor-finder-25fe7",
+    "storage_bucket": "vendor-finder-25fe7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:943871096060:android:099fc00582ce028bc09379",
+        "android_client_info": {
+          "package_name": "com.example.vendor_finder_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBaEB3x1VXrZ157uKJochLkUt0e6BKwh5g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
