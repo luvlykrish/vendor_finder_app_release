@@ -28,21 +28,26 @@ jobs:
         run: |
           if [ ! -f ios/Podfile ]; then
             cat > ios/Podfile <<'EOF'
-            platform :ios, '14.0'
-            use_frameworks!
-            use_modular_headers!
+          platform :ios, '14.0'
+          use_frameworks!
+          use_modular_headers!
 
-            target 'Runner' do
-              flutter_application_path = '../'
-              eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))
-            end
+          target 'Runner' do
+            flutter_application_path = '../'
+            eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))
+          end
           EOF
           else
-            sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile || true
-            grep -q "platform :ios" ios/Podfile || echo "platform :ios, '14.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile
+            # Update existing Podfile in place
+            if grep -q "platform :ios" ios/Podfile; then
+              sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile
+            else
+              echo "platform :ios, '14.0'" | cat - ios/Podfile > ios/Podfile.new && mv ios/Podfile.new ios/Podfile
+            fi
           fi
           echo "--- Podfile ---"
           cat ios/Podfile
+
 
       # 🔥 Fix deployment target in Xcode project & Flutter framework plist
       - name: Force iOS 14.0 everywhere
