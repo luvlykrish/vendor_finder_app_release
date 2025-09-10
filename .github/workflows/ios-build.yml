@@ -35,6 +35,22 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Clean iOS build
+        run: flutter clean
+
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod deintegrate
+          pod repo update
+          pod install --verbose
+          cd ..
+
+      - name: Show installed pods
+        run: |
+          cd ios
+          pod list
+
       # 7️⃣ Ensure Podfile exists and has iOS 14.0 platform
       - name: Force Podfile to iOS 14.0
         run: |
