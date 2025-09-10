@@ -35,27 +35,15 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # 7️⃣ Ensure Podfile exists and has iOS 14.0 platform + GoogleMaps
-      - name: Setup Podfile
-        run: |
-          cat > ios/Podfile << 'EOF'
-          platform :ios, '14.0'
+      # 7️⃣ Generate iOS build files
+      - name: Generate iOS build files
+        run: flutter build ios --release --no-codesign
 
-          use_frameworks! :linkage => :static
-          use_modular_headers!
-
-          target 'Runner' do
-            flutter_application_path = '../'
-            eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))
-            pod 'GoogleMaps', '~> 8.4'
-          end
-          EOF
-          cat ios/Podfile
-
-      # 8️⃣ Install CocoaPods (creates Runner.xcworkspace)
+      # 8️⃣ Install CocoaPods
       - name: Install CocoaPods
         run: |
           cd ios
+          pod deintegrate
           pod repo update
           pod install --verbose
           cd ..
@@ -63,7 +51,6 @@ jobs:
       # 9️⃣ Build iOS archive (no codesign)
       - name: Build iOS archive (unsigned)
         run: |
-          flutter build ios --release --no-codesign
           xcodebuild -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
@@ -81,11 +68,3 @@ jobs:
           cp -R "$APP_PATH" "$OUT_DIR/Payload/"
           (cd "$OUT_DIR" && zip -r Runner-unsigned.ipa Payload)
           ls -lah "$OUT_DIR"
-
-
-      # 1️⃣1️⃣ Upload IPA artifact
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-build
-          path: build/ios/ipa/*.ipa
