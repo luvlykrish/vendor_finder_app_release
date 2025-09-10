@@ -60,12 +60,12 @@ jobs:
           pod install --verbose
           cd ..
 
-      # 9️⃣ Build iOS IPA (unsigned, using workspace)
+      # 9️⃣ Build iOS IPA (unsigned)
       - name: Build iOS IPA (unsigned)
         run: |
-          flutter build ipa --release --no-codesign \
-            --export-options-plist=ios/ExportOptions.plist || true
+          flutter build ipa --release --no-codesign
           ls -R build/ios
+
 
       # 🔟 Package unsigned IPA manually if needed
       - name: Package unsigned IPA
