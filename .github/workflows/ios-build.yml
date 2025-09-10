@@ -36,6 +36,15 @@ jobs:
         run: flutter clean
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Update Podfile to iOS 14
+        run: |
+          if [ -f ios/Podfile ]; then
+            sed -i.bak "s/platform :ios, '.*'/platform :ios, '14.0'/" ios/Podfile
+          else
+            echo "platform :ios, '14.0'" > ios/Podfile
+          fi
+          cat ios/Podfile
       - name: Install CocoaPods
         run: |
           cd ios
