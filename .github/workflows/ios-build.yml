@@ -36,42 +36,37 @@ jobs:
         run: flutter pub get
 
       # 7️⃣ Ensure Podfile exists and has iOS 13.0+
-      - name: Force Podfile to iOS 13.0
+      - name: Determine & enforce iOS deployment target (fast path 16.0)
         run: |
-          if [ ! -f ios/Podfile ]; then
-            {
-              echo "platform :ios, '13.0'"
-              echo ""
-              echo "use_frameworks! :linkage => :static"
-              echo "use_modular_headers!"
-              echo ""
-              echo "target 'Runner' do"
-              echo "  flutter_application_path = '../'"
-              echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))"
-              echo "  pod 'GoogleMaps', '~> 8.4'"
-              echo "end"
-            } > ios/Podfile
+          # You can change 16.0 to 15.0 or any other version if you prefer
+          MIN_IOS="16.0"
+          echo "Using MIN_IOS=$MIN_IOS"
+
+          # Patch Podfile (set platform)
+          if [ -f ios/Podfile ]; then
+            sed -i.bak "s/platform :ios, '.*'/platform :ios, '$MIN_IOS'/" ios/Podfile || true
           else
-            # Force platform :ios, '13.0'
-            grep -q "platform :ios" ios/Podfile \
-              && sed -i.bak "s/platform :ios, '.*'/platform :ios, '13.0'/" ios/Podfile \
-              || (echo "platform :ios, '13.0'" | cat - ios/Podfile > tmp && mv tmp ios/Podfile)
+            cat > ios/Podfile <<EOF
+          platform :ios, '$MIN_IOS'
+          use_frameworks!
+          use_modular_headers!
 
-            # Ensure frameworks are static
-            grep -q "use_frameworks!" ios/Podfile || sed -i '' "1i\\
-            use_frameworks! :linkage => :static
-            " ios/Podfile
+          target 'Runner' do
+            flutter_application_path = '../'
+            eval(File.read(File.join(flutter_application_path, '.flutter-plugins-dependencies')))
+          end
+          EOF
+              fi
 
-                        grep -q "use_modular_headers!" ios/Podfile || sed -i '' "2i\\
-            use_modular_headers!
-            " ios/Podfile
+          # Force Runner.xcodeproj target to MIN_IOS
+          sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+/IPHONEOS_DEPLOYMENT_TARGET = $MIN_IOS/g" ios/Runner.xcodeproj/project.pbxproj || true
 
-            # Ensure GoogleMaps is added
-            grep -q "pod 'GoogleMaps'" ios/Podfile \
-              || echo "  pod 'GoogleMaps', '~> 8.4'" >> ios/Podfile
-          fi
-          echo "--- Podfile contents ---"
+          # Patch all Flutter-generated xcconfig files
+          find ios/Flutter -name "*.xcconfig" -type f -exec sed -i.bak "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9]\+\.[0-9]\+/IPHONEOS_DEPLOYMENT_TARGET = $MIN_IOS/g" {} \; || true
+
+          echo "--- Podfile after patch ---"
           cat ios/Podfile
+
 
       # 8️⃣ Force Xcode project deployment target to 13.0
       - name: Force Xcode project deployment target
