@@ -25,9 +25,9 @@ class DefaultFirebaseOptions {
   );
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDP9DGGEplb0xJn3m1vCyFIScPOL-vFXzo',
-    appId: 'com.example.vendorFinderApp',
+    appId: 'com.vendor.VendorFinder',
     messagingSenderId: '1:943871096060:ios:1e7657eed3027739c09379',
     projectId: 'vendor-finder-25fe7',
-    iosBundleId: 'com.example.vendorFinderApp',
+    iosBundleId: 'com.vendor.VendorFinder',
   );
 }
