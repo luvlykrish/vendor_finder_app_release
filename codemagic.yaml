@@ -7,6 +7,16 @@ workflows:
       xcode: latest
       cocoapods: default
     scripts:
+      scripts:
+      - name: Clean and regenerate Podfile
+        script: |
+          rm -f ios/Podfile
+          flutter pub get
+          cd ios
+          pod init
+          echo "platform :ios, '14.0'" | cat - Podfile > temp && mv temp Podfile
+          cd ..
+
       # 1️⃣ Get Flutter dependencies
       - name: Flutter pub get
         script: |
