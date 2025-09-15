@@ -1,13 +1,10 @@
 workflows:
-  ios-release:
-    name: iOS Release Build
-    max_build_duration: 60
+  build-ipa-unsigned:
+    name: Build iOS unsigned IPA
     environment:
       flutter: stable
       xcode: latest
-      cocoapods: default
     scripts:
-      scripts:
       - name: Clean and regenerate Podfile
         script: |
           rm -f ios/Podfile
@@ -16,46 +13,11 @@ workflows:
           pod init
           echo "platform :ios, '14.0'" | cat - Podfile > temp && mv temp Podfile
           cd ..
-
-      # 1️⃣ Get Flutter dependencies
-      - name: Flutter pub get
+      - name: Install dependencies
         script: |
-          flutter clean
           flutter pub get
-
-      # 2️⃣ Create Podfile with iOS 14 platform
-      - name: Create Podfile (iOS 14)
-        script: |
-          cd ios
-          echo "platform :ios, '14.0'" > Podfile
-          echo "use_frameworks!" >> Podfile
-          echo "use_modular_headers!" >> Podfile
-          echo "target 'Runner' do" >> Podfile
-          echo "  flutter_application_path = '../..'" >> Podfile
-          echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins')))" >> Podfile
-          echo "end" >> Podfile
-          cd ..
-
-      # 3️⃣ Install CocoaPods
-      - name: Install CocoaPods
-        script: |
-          cd ios
-          rm -rf Pods Podfile.lock
-          pod repo update
-          pod install
-          cd ..
-
-      # 4️⃣ Build iOS release
-      - name: Build iOS Release
+      - name: Build unsigned IPA
         script: |
           flutter build ipa --no-codesign --release
-
     artifacts:
       - build/ios/ipa/*.ipa
-      - build/ios/ipa/*.dSYM.zip
-      - build/ios/ipa/Runner.app
-
-    publishing:
-      email:
-        recipients:
-          - mrkrishankumar@gmail.com   # <-- replace with your email
