@@ -1,65 +1,51 @@
 workflows:
   ios-release:
     name: iOS Release Build
+    max_build_duration: 60
     environment:
       flutter: stable
       xcode: latest
+      cocoapods: default
     scripts:
-      - name: Flutter Clean & Get Packages
+      # 1️⃣ Get Flutter dependencies
+      - name: Flutter pub get
         script: |
           flutter clean
           flutter pub get
 
-      - name: Create Podfile with Flutter Support
+      # 2️⃣ Create Podfile with iOS 14 platform
+      - name: Create Podfile (iOS 14)
         script: |
           cd ios
-          # Create Podfile if missing
-          if [ ! -f Podfile ]; then
-          cat > Podfile <<'EOF'
-          platform :ios, '14.0'
-          use_frameworks!
-          use_modular_headers!
-
-          ENV['COCOAPODS_DISABLE_STATS'] = 'true'
-
-          project 'Runner', {
-            'Debug' => :debug,
-            'Profile' => :release,
-            'Release' => :release,
-          }
-
-          def flutter_root
-            generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
-            unless File.exist?(generated_xcode_build_settings_path)
-              raise "Generated.xcconfig must exist. Run 'flutter pub get' first."
-            end
-            File.foreach(generated_xcode_build_settings_path) do |line|
-              matches = line.match(/FLUTTER_ROOT=(.*)/)
-              return matches[1].strip if matches
-            end
-            raise "FLUTTER_ROOT not found in Generated.xcconfig."
-          end
-
-          require File.expand_path(File.join(flutter_root, 'packages', 'flutter_tools', 'bin', 'podhelper'), __FILE__)
-          flutter_ios_podfile_setup
-
-          target 'Runner' do
-            flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
-          end
-          EOF
-          fi
-          # Update and install pods
-          pod repo update
-          pod install --repo-update
+          echo "platform :ios, '14.0'" > Podfile
+          echo "use_frameworks!" >> Podfile
+          echo "use_modular_headers!" >> Podfile
+          echo "target 'Runner' do" >> Podfile
+          echo "  flutter_application_path = '../..'" >> Podfile
+          echo "  eval(File.read(File.join(flutter_application_path, '.flutter-plugins')))" >> Podfile
+          echo "end" >> Podfile
           cd ..
 
-      - name: Build iOS IPA
+      # 3️⃣ Install CocoaPods
+      - name: Install CocoaPods
         script: |
-          flutter build ipa --release --no-codesign
+          cd ios
+          rm -rf Pods Podfile.lock
+          pod repo update
+          pod install
+          cd ..
+
+      # 4️⃣ Build iOS release
+      - name: Build iOS Release
+        script: |
+          flutter build ipa --release --no-tree-shake-icons
 
     artifacts:
       - build/ios/ipa/*.ipa
+      - build/ios/ipa/*.dSYM.zip
+      - build/ios/ipa/Runner.app
+
     publishing:
       email:
         recipients:
-          - your-email@example.com
+          - mrkrishankumar@gmail.com   # <-- replace with your email
