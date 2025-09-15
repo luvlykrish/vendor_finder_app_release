@@ -9,55 +9,57 @@ workflows:
         script: |
           flutter clean
           flutter pub get
+
       - name: Install CocoaPods
         script: |
           cd ios
-          # Ensure Podfile exists and update repo
+          # Create Podfile if missing
           if [ ! -f Podfile ]; then
-            cat <<'EOF' > Podfile
-            platform :ios, '14.0'
-            use_frameworks!
-            use_modular_headers!
+cat > Podfile <<'PODFILE'
+platform :ios, '14.0'
+use_frameworks!
+use_modular_headers!
 
-            ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
-            project 'Runner', {
-              'Debug' => :debug,
-              'Profile' => :release,
-              'Release' => :release,
-            }
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
 
-            def flutter_root
-              generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
-              unless File.exist?(generated_xcode_build_settings_path)
-                raise "Generated.xcconfig must exist. Run 'flutter pub get' first."
-              end
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "Generated.xcconfig must exist. Run 'flutter pub get' first."
+  end
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in Generated.xcconfig."
+end
 
-              File.foreach(generated_xcode_build_settings_path) do |line|
-                matches = line.match(/FLUTTER_ROOT=(.*)/)
-                return matches[1].strip if matches
-              end
-              raise "FLUTTER_ROOT not found in Generated.xcconfig."
-            end
+require File.expand_path(File.join(flutter_root, 'packages', 'flutter_tools', 'bin', 'podhelper'), __FILE__)
+flutter_ios_podfile_setup
 
-            require File.expand_path(File.join(flutter_root, 'packages', 'flutter_tools', 'bin', 'podhelper'), __FILE__)
-
-            flutter_ios_podfile_setup
-
-            target 'Runner' do
-              flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
-            end
-            EOF
+target 'Runner' do
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+end
+PODFILE
           fi
+
           pod repo update
           pod install --repo-update
           cd ..
+
       - name: Build iOS IPA
         script: |
           flutter build ipa --release --no-codesign
+
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
       email:
         recipients:
-          - your-email@example.com
+          - mrkrishankumar@gmail.com
