@@ -5,14 +5,15 @@ workflows:
       flutter: stable
       xcode: latest
     scripts:
-      - name: Clean & Get Packages
+      - name: Flutter Clean & Get Packages
         script: |
           flutter clean
           flutter pub get
 
-      - name: Create Podfile (iOS 14)
+      - name: Create Podfile with Flutter Support
         script: |
           cd ios
+          # Create Podfile if missing
           if [ ! -f Podfile ]; then
           cat > Podfile <<'EOF'
           platform :ios, '14.0'
@@ -47,6 +48,7 @@ workflows:
           end
           EOF
           fi
+          # Update and install pods
           pod repo update
           pod install --repo-update
           cd ..
