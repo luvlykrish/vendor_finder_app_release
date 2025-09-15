@@ -38,7 +38,7 @@ workflows:
       # 4️⃣ Build iOS release
       - name: Build iOS Release
         script: |
-          flutter build ipa --release --no-tree-shake-icons
+          flutter build ipa --no-codesign --release
 
     artifacts:
       - build/ios/ipa/*.ipa
