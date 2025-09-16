@@ -5,31 +5,15 @@ workflows:
       xcode: latest
       flutter: 3.35.3
     scripts:
-      - name: Flutter packages
-        script: flutter pub get
-
-      - name: Clean build
-        script: flutter clean
-
-      - name: Build unsigned iOS app
+      - name: Build App
         script: |
-          # Build the app bundle for iPhone
-          flutter build ios --release --no-codesign --no-tree-shake-icons
-          ls -R build/ios/iphoneos
-
-      - name: Package unsigned IPA
+          flutter pub get
+          flutter build ios --release --no-codesign
+      - name: Package Unsigned IPA
         script: |
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          OUT_DIR="build/ios/ipa"
-          mkdir -p "$OUT_DIR/Payload"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "Runner.app not found at $APP_PATH"
-            exit 1
-          fi
-          cp -R "$APP_PATH" "$OUT_DIR/Payload/"
-          cd "$OUT_DIR"
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
           zip -r Runner-unsigned.ipa Payload
-          cd -
-
     artifacts:
       - build/ios/ipa/Runner-unsigned.ipa
