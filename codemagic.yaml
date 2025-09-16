@@ -1,31 +1,13 @@
 workflows:
   build-ipa-unsigned:
-    name: Build iOS unsigned IPA
+    name: Build unsigned iOS IPA
     environment:
-      flutter: 3.35.3
+      flutter: 3.35.3       # or a fixed version (e.g. 3.35.3)
       xcode: latest
     scripts:
-      - name: Clean and regenerate Podfile
-        script: |
-          rm -f ios/Podfile
-          flutter pub get
-          cd ios
-          pod init
-          echo "platform :ios, '14.0'" | cat - Podfile > temp && mv temp Podfile
-          cd ..
-      - name: Install dependencies
-        script: |
-          flutter pub get
+      - name: Install Flutter dependencies
+        script: flutter pub get
       - name: Build unsigned IPA
-        script: |
-          flutter build ipa --release --no-codesign
-      
-      - name: Export unsigned IPA
-        script: |
-          mkdir -p build/ios/ipa
-          xcodebuild -exportArchive \
-            -archivePath build/ios/archive/Runner.xcarchive \
-            -exportPath build/ios/ipa \
-            -exportOptionsPlist ios/ExportOptions.plist
+        script: flutter build ipa --release --no-codesign
     artifacts:
-      - build/ios/ipa/*.ipa
+      - build/ios/ipa/*.ipa   # ✅ Codemagic will show a Runner.ipa in the Artifacts tab
