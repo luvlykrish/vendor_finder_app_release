@@ -19,5 +19,13 @@ workflows:
       - name: Build unsigned IPA
         script: |
           flutter build ipa --release --no-codesign
+      
+      - name: Export unsigned IPA
+        script: |
+          mkdir -p build/ios/ipa
+          xcodebuild -exportArchive \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            -exportPath build/ios/ipa \
+            -exportOptionsPlist ios/ExportOptions.plist
     artifacts:
       - build/ios/ipa/*.ipa
