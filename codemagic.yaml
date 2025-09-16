@@ -1,5 +1,5 @@
 workflows:
-  ios_unsigned_archive:
+  ios_unsigned_ipa:
     name: iOS Unsigned IPA
     environment:
       xcode: latest
@@ -11,24 +11,22 @@ workflows:
       - name: Clean build
         script: flutter clean
 
-      - name: Build Xcode archive without codesign
+      - name: Build unsigned iOS app
         script: |
-          # Create the .xcarchive (but don't codesign)
+          # Build the app bundle for iPhone
           flutter build ios --release --no-codesign --no-tree-shake-icons
-          # Copy archive to the standard path (Codemagic puts archive inside build/ios/archive by default)
-          mkdir -p build/ios/archive
-          mv build/ios/archive/* build/ios/archive/Runner.xcarchive || true
+          ls -R build/ios/iphoneos
 
-      - name: Package unsigned IPA from archive
+      - name: Package unsigned IPA
         script: |
-          ARCHIVE_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          APP_PATH="build/ios/iphoneos/Runner.app"
           OUT_DIR="build/ios/ipa"
           mkdir -p "$OUT_DIR/Payload"
-          if [ ! -d "$ARCHIVE_PATH" ]; then
-            echo "Runner.app not found at $ARCHIVE_PATH"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Runner.app not found at $APP_PATH"
             exit 1
           fi
-          cp -R "$ARCHIVE_PATH" "$OUT_DIR/Payload/"
+          cp -R "$APP_PATH" "$OUT_DIR/Payload/"
           cd "$OUT_DIR"
           zip -r Runner-unsigned.ipa Payload
           cd -
