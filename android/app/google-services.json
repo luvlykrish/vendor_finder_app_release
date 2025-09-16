@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:943871096060:android:099fc00582ce028bc09379",
         "android_client_info": {
-          "package_name": "com.example.vendor_finder_app"
+          "package_name": "com.vendor.VendorFinder"
         }
       },
       "oauth_client": [],
