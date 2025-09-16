@@ -43,7 +43,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.2.3
   firebase_auth: ^5.4.0
-  cloud_firestore: ^latest
+  cloud_firestore: ^5.4.0
   firebase_core: ^3.8.0
 dev_dependencies:
   flutter_test:
