@@ -1,13 +1,17 @@
 workflows:
-  build-ipa-unsigned:
-    name: Build unsigned iOS IPA
+  ios_unsigned:
+    name: iOS unsigned build
     environment:
-      flutter: 3.35.3       # or a fixed version (e.g. 3.35.3)
+      flutter: stable        # or a fixed version, e.g. 3.24.3
       xcode: latest
+      cocoapods: default
     scripts:
-      - name: Install Flutter dependencies
+      - name: Get dependencies
         script: flutter pub get
       - name: Build unsigned IPA
-        script: flutter build ipa --release --no-codesign
+        script: |
+          # Clean old builds to avoid confusion
+          rm -rf build/ios/ipa
+          flutter build ipa --release --no-codesign
     artifacts:
-      - build/ios/ipa/*.ipa   # ✅ Codemagic will show a Runner.ipa in the Artifacts tab
+      - build/ios/ipa/*.ipa   # <-- Codemagic will pick Runner.ipa from here
