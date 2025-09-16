@@ -1,17 +1,30 @@
 workflows:
-  ios_unsigned:
-    name: iOS unsigned build
+  ios_unsigned_archive:
+    name: iOS Archive and Export (Unsigned)
     environment:
-      flutter: stable        # or a fixed version, e.g. 3.24.3
       xcode: latest
+      flutter: stable
       cocoapods: default
     scripts:
       - name: Get dependencies
         script: flutter pub get
-      - name: Build unsigned IPA
+      - name: Clean
+        script: flutter clean
+      - name: Build Xcode archive
         script: |
-          # Clean old builds to avoid confusion
-          rm -rf build/ios/ipa
-          flutter build ipa --release --no-codesign
+          flutter build ios --release --no-codesign
+          xcodebuild -workspace ios/Runner.xcworkspace \
+                     -scheme Runner \
+                     -configuration Release \
+                     -archivePath build/ios/archive/Runner.xcarchive archive \
+                     DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+      - name: Export unsigned IPA
+        script: |
+          mkdir -p build/ios/ipa
+          xcodebuild -exportArchive \
+                     -archivePath build/ios/archive/Runner.xcarchive \
+                     -exportPath build/ios/ipa \
+                     -exportOptionsPlist ios/ExportOptions.plist \
+                     DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY="" CODE_SIGNING_ALLOWED=NO
     artifacts:
-      - build/ios/ipa/*.ipa   # <-- Codemagic will pick Runner.ipa from here
+      - build/ios/ipa/*.ipa
