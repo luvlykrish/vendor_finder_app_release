@@ -2,7 +2,7 @@ workflows:
   build-ipa-unsigned:
     name: Build iOS unsigned IPA
     environment:
-      flutter: stable
+      flutter: 3.35.3
       xcode: latest
     scripts:
       - name: Clean and regenerate Podfile
