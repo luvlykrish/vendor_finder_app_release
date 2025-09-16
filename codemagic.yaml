@@ -18,6 +18,6 @@ workflows:
           flutter pub get
       - name: Build unsigned IPA
         script: |
-          flutter build ipa --no-codesign --release
+          flutter build ipa --release --no-codesign
     artifacts:
       - build/ios/ipa/*.ipa
