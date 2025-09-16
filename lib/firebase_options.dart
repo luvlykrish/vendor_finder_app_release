@@ -19,7 +19,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBaEB3x1VXrZ157uKJochLkUt0e6BKwh5g',
-    appId: 'com.example.vendor_finder_app',
+    appId: 'com.vendor.VendorFinder',
     messagingSenderId: '1:943871096060:android:099fc00582ce028bc09379',
     projectId: 'vendor-finder-25fe7',
   );
