@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/vendor.dart';
 import '../services/vendor_api.dart';
 import 'vendor_details_screen.dart';
-import 'vendor_login_screen.dart';
+import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VendorsListScreen extends StatefulWidget {
@@ -56,7 +56,9 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
 
               if (!mounted) return;
               Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const UserTypeSelectionPage(),
+                ),
                 (route) => false,
               );
             },
@@ -94,6 +96,7 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                                           builder: (_) => VendorDetailsScreen(
                                             vendor: v,
                                             isAdmin: true,
+                                            showLogout: true,
                                           ),
                                         ),
                                       );
@@ -160,6 +163,7 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                                       builder: (_) => VendorDetailsScreen(
                                         vendor: v,
                                         isAdmin: widget.adminView,
+                                        showLogout: true,
                                       ),
                                     ),
                                   );

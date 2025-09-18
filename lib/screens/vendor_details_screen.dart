@@ -2,46 +2,61 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/vendor.dart';
 import '../services/vendor_api.dart';
-import 'vendor_login_screen.dart';
+import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VendorDetailsScreen extends StatelessWidget {
   final Vendor vendor;
   final bool isAdmin;
+  final bool isVendor;
+  final bool showLogout;
   const VendorDetailsScreen({
     super.key,
     required this.vendor,
     this.isAdmin = false,
+    this.isVendor = true,
+    this.showLogout = false,
   });
 
   // WhatsApp link
   void _openWhatsApp(String phone, String business) async {
+    final phone = vendor.phone.startsWith("91")
+        ? vendor.phone
+        : "91${vendor.phone}";
     final Uri url = Uri.parse("https://wa.me/$phone?text=Hi%20$business");
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);
+    } else {
+      throw 'Could not launch $url';
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Vendor Profile'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.clear();
-              if (!context.mounted) return; // ✅ ensure widget is still active
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
-                (route) => false,
-              );
-            },
-          ),
-        ],
-      ),
+      appBar: showLogout
+          ? AppBar(
+              // Only show title & logout when showLogout is true
+              title: const Text('Vendor Details'),
+              leading: const SizedBox.shrink(), // hide back button
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  onPressed: () async {
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.clear();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(
+                        builder: (_) => const UserTypeSelectionPage(),
+                      ),
+                      (route) => false,
+                    );
+                  },
+                ),
+              ],
+            )
+          : null,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -107,7 +122,7 @@ class VendorDetailsScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // WhatsApp button (for customers only)
-            if (!isAdmin)
+            if (!isAdmin && !isVendor)
               ElevatedButton.icon(
                 onPressed: () =>
                     _openWhatsApp(vendor.phone, vendor.businessName ?? ""),

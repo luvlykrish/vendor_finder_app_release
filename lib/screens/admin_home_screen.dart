@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'registration_screen.dart';
 import 'vendors_list_screen.dart';
-import 'vendor_login_screen.dart';
+import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AdminHomeScreen extends StatelessWidget {
@@ -20,7 +20,9 @@ class AdminHomeScreen extends StatelessWidget {
               await prefs.clear();
 
               Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const UserTypeSelectionPage(),
+                ),
                 (route) => false,
               );
             },

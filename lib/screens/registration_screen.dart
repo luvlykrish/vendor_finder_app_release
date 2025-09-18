@@ -8,13 +8,9 @@ import 'vendor_details_screen.dart';
 
 class RegistrationScreen extends StatefulWidget {
   final String? initialPhone;
-  final String userType; // "vendor" or "customer"
+  final String? userType; // optional default selection
 
-  const RegistrationScreen({
-    super.key,
-    this.initialPhone,
-    required this.userType,
-  });
+  const RegistrationScreen({super.key, this.initialPhone, this.userType});
 
   @override
   State<RegistrationScreen> createState() => _RegistrationScreenState();
@@ -22,20 +18,23 @@ class RegistrationScreen extends StatefulWidget {
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _categoryController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _countryController = TextEditingController(
-    text: '+91',
-  );
-  final TextEditingController _otpController = TextEditingController();
-  final TextEditingController _businessController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _categoryController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _countryController = TextEditingController(text: '+91');
+  final _otpController = TextEditingController();
+  final _businessController = TextEditingController();
   TextEditingController? _categoryFieldController;
 
   LatLng? _pickedLocation;
   bool _isLoading = false;
   bool _agreed = false;
   bool _otpSent = false;
+
+  // 🔑 NEW: user type selector
+  String _selectedUserType = 'customer';
+
+  static const List<String> _userTypes = ['customer', 'vendor'];
 
   static const List<String> _vendorCategories = [
     'Grocery',
@@ -51,8 +50,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialPhone != null && widget.initialPhone!.isNotEmpty) {
+    if (widget.initialPhone?.isNotEmpty ?? false) {
       _phoneController.text = widget.initialPhone!;
+    }
+    if (widget.userType != null &&
+        _userTypes.contains(widget.userType!.toLowerCase())) {
+      _selectedUserType = widget.userType!.toLowerCase();
     }
   }
 
@@ -74,18 +77,18 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         : _categoryController.text;
 
     final vendor = Vendor(
-      name: _nameController.text,
+      name: _nameController.text.trim(),
       businessName:
-          widget.userType == "vendor" && _businessController.text.isNotEmpty
-          ? _businessController.text
+          _selectedUserType == "vendor" &&
+              _businessController.text.trim().isNotEmpty
+          ? _businessController.text.trim()
           : null,
-      category: widget.userType == "vendor" ? categoryText : "N/A",
-      phone: _phoneController.text,
+      category: _selectedUserType == "vendor" ? categoryText.trim() : "N/A",
+      phone: _phoneController.text.trim(),
       latitude: _pickedLocation!.latitude,
       longitude: _pickedLocation!.longitude,
       available: true,
-      vendorType:
-          widget.userType, // ✅ store vendorType as "vendor" or "customer"
+      vendorType: _selectedUserType, // ✅ store vendorType
     );
 
     try {
@@ -99,7 +102,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       _nameController.clear();
       _categoryController.clear();
       _businessController.clear();
-      if (_categoryFieldController != null) _categoryFieldController!.clear();
+      _categoryFieldController?.clear();
       _phoneController.clear();
       setState(() => _pickedLocation = null);
     } catch (e) {
@@ -121,11 +124,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isVendor = widget.userType == "vendor";
+    final isVendor = _selectedUserType == "vendor";
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isVendor ? 'Vendor Registration' : 'Customer Registration'),
+        title: const Text('Registration'),
         actions: [
           if (isVendor)
             IconButton(
@@ -142,6 +145,26 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           key: _formKey,
           child: Column(
             children: [
+              // 🔑 User Type Dropdown
+              DropdownButtonFormField<String>(
+                initialValue: _selectedUserType,
+                decoration: const InputDecoration(labelText: 'Register as'),
+                items: _userTypes
+                    .map(
+                      (type) => DropdownMenuItem(
+                        value: type,
+                        child: Text(type[0].toUpperCase() + type.substring(1)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedUserType = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+
               TextFormField(
                 controller: _nameController,
                 decoration: InputDecoration(
@@ -198,6 +221,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 TextFormField(
                   controller: _businessController,
                   decoration: const InputDecoration(labelText: 'Business Name'),
+                  validator: (v) =>
+                      v == null || v.isEmpty ? 'Enter business name' : null,
                 ),
                 const SizedBox(height: 12),
                 Autocomplete<String>(
@@ -227,9 +252,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       },
                   onSelected: (selection) {
                     _categoryController.text = selection;
-                    if (_categoryFieldController != null) {
-                      _categoryFieldController!.text = selection;
-                    }
+                    _categoryFieldController?.text = selection;
                   },
                 ),
               ],
@@ -272,7 +295,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(isVendor ? 'Register Vendor' : 'Register Customer'),
+                    : Text(
+                        _selectedUserType == 'vendor'
+                            ? 'Register Vendor'
+                            : 'Register Customer',
+                      ),
               ),
             ],
           ),
