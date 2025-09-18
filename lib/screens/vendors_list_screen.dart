@@ -94,6 +94,7 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                                           builder: (_) => VendorDetailsScreen(
                                             vendor: v,
                                             isAdmin: true,
+                                            showLogout: true,
                                           ),
                                         ),
                                       );
@@ -160,6 +161,7 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                                       builder: (_) => VendorDetailsScreen(
                                         vendor: v,
                                         isAdmin: widget.adminView,
+                                        showLogout: true,
                                       ),
                                     ),
                                   );

@@ -1,4 +1,4 @@
-package com.example.vendor_finder_app
+package com.vendor.VendorFinder
 
 import io.flutter.embedding.android.FlutterActivity
 

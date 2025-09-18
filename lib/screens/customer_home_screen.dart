@@ -6,11 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'vendor_details_screen.dart';
 import '../models/vendor.dart';
-import 'vendor_login_screen.dart';
+import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
-  final String phone; // customer phone from login
+  final String phone;
   const CustomerHomeScreen({super.key, required this.phone});
 
   @override
@@ -70,12 +70,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       );
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-
-        // ✅ Filter: only vendorType == "vendor"
         final filtered = (data as List)
             .where((v) => v["vendorType"] == "vendor")
             .toList();
-
         setState(() {
           vendors = filtered;
           isLoading = false;
@@ -86,6 +83,28 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     } catch (e) {
       debugPrint("Error fetching vendors: $e");
       setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _launchWhatsApp(String phone, String businessName) async {
+    final normalized = phone.startsWith('91') || phone.startsWith('+91')
+        ? phone.replaceAll('+', '')
+        : '91$phone';
+    final url = Uri.parse("https://wa.me/$normalized?text=Hi%20$businessName");
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } else {
+      debugPrint('Could not launch WhatsApp');
+    }
+  }
+
+  Future<void> _launchCatalog(String catalogUrl) async {
+    if (catalogUrl.isEmpty) return;
+    final uri = Uri.parse(catalogUrl);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      debugPrint('Could not open catalog');
     }
   }
 
@@ -110,10 +129,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             onPressed: () async {
               final prefs = await SharedPreferences.getInstance();
               await prefs.clear();
-
-              if (!mounted) return; // ✅ ensure widget is still active
+              if (!mounted) return;
               Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const UserTypeSelectionPage(),
+                ),
                 (route) => false,
               );
             },
@@ -122,7 +142,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       ),
       body: Column(
         children: [
-          // Google Map
           SizedBox(
             height: 250,
             child: GoogleMap(
@@ -175,77 +194,160 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       return Card(
                         margin: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 6,
+                          vertical: 8,
                         ),
-                        child: ListTile(
-                          onTap: () async {
-                            final lat = double.tryParse(
-                              vendor["latitude"].toString(),
-                            );
-                            final lng = double.tryParse(
-                              vendor["longitude"].toString(),
-                            );
-
-                            if (lat != null &&
-                                lng != null &&
-                                _mapController != null) {
-                              await _mapController!.animateCamera(
-                                CameraUpdate.newLatLngZoom(
-                                  LatLng(lat, lng),
-                                  16,
-                                ),
-                              );
-                            }
-
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => VendorDetailsScreen(
-                                  vendor: Vendor.fromJson(vendor),
-                                  isAdmin: false,
-                                ),
-                              ),
-                            );
-                          },
-                          leading: const CircleAvatar(child: Icon(Icons.store)),
-                          title: Text(vendor["businessName"] ?? vendor["name"]),
-                          subtitle: Column(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        elevation: 3,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text("Vendor: ${vendor["name"]}"),
-                              Text("Category: ${vendor["category"]}"),
-                              if (vendor["address"] != null)
-                                Text("📍 ${vendor["address"]}"),
+                              // Vendor Info
                               Row(
                                 children: [
-                                  Text(
-                                    "Status: $statusText",
-                                    style: TextStyle(color: statusColor),
-                                  ),
-                                  if (vendor["rating"] != null) ...[
-                                    const SizedBox(width: 6),
-                                    const Icon(
-                                      Icons.star,
-                                      color: Colors.amber,
-                                      size: 16,
+                                  const CircleAvatar(
+                                    radius: 26,
+                                    backgroundColor: Colors.orangeAccent,
+                                    child: Icon(
+                                      Icons.store,
+                                      color: Colors.white,
+                                      size: 28,
                                     ),
-                                    Text("${vendor["rating"]}/5"),
-                                  ],
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          vendor["businessName"] ??
+                                              vendor["name"],
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleMedium,
+                                        ),
+                                        Text("Vendor: ${vendor["name"]}"),
+                                        Text("Category: ${vendor["category"]}"),
+                                        if (vendor["address"] != null)
+                                          Text("📍 ${vendor["address"]}"),
+                                        Text(
+                                          "Status: $statusText",
+                                          style: TextStyle(
+                                            color: statusColor,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
+                              const SizedBox(height: 12),
+
+                              // Action Buttons
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.green,
+                                        minimumSize: const Size.fromHeight(40),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(Icons.chat),
+                                      label: const Text("WhatsApp"),
+                                      onPressed: () {
+                                        _launchWhatsApp(
+                                          vendor["phone"] ?? "",
+                                          vendor["businessName"] ??
+                                              vendor["name"] ??
+                                              "",
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.orange,
+                                        minimumSize: const Size.fromHeight(40),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(Icons.menu_book),
+                                      label: const Text("Menu"),
+                                      onPressed: () {
+                                        final catalogUrl =
+                                            vendor["whatsappCatalogUrl"] ??
+                                            vendor["catalogUrl"] ??
+                                            "";
+                                        if (catalogUrl.isNotEmpty) {
+                                          _launchCatalog(catalogUrl);
+                                        } else {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                "No menu/catalog available",
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+
+                              // Navigate to details
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  child: const Text("View Details"),
+                                  onPressed: () async {
+                                    final lat = double.tryParse(
+                                      vendor["latitude"].toString(),
+                                    );
+                                    final lng = double.tryParse(
+                                      vendor["longitude"].toString(),
+                                    );
+                                    if (lat != null &&
+                                        lng != null &&
+                                        _mapController != null) {
+                                      await _mapController!.animateCamera(
+                                        CameraUpdate.newLatLngZoom(
+                                          LatLng(lat, lng),
+                                          16,
+                                        ),
+                                      );
+                                    }
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => VendorDetailsScreen(
+                                          vendor: Vendor.fromJson(vendor),
+                                          isAdmin: false,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             ],
-                          ),
-                          trailing: ElevatedButton(
-                            onPressed: () async {
-                              final Uri telUri = Uri(
-                                scheme: 'tel',
-                                path: vendor["phone"],
-                              );
-                              if (await canLaunchUrl(telUri)) {
-                                await launchUrl(telUri);
-                              }
-                            },
-                            child: const Text("Call"),
                           ),
                         ),
                       );

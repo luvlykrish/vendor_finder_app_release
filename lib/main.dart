@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/vendor_login_screen.dart';
 import 'screens/vendor_profile_screen.dart';
 import 'screens/customer_home_screen.dart';
+import 'screens/user_type_selection_page.dart';
 import 'screens/admin_home_screen.dart';
 import 'services/vendor_api.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -20,10 +22,53 @@ class VendorFinderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Vendor Finder',
-      theme: ThemeData(primarySwatch: Colors.blue),
-      home: const SplashScreen(), // ✅ splash checks login state
       debugShowCheckedModeBanner: false,
+      title: 'Lemoven',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFFF9800), // warm orange seed
+          primary: const Color(0xFFFF9800), // orange
+          secondary: const Color(0xFFFFC107), // amber/yellow accent
+          background: const Color(0xFFFFF8E1), // light cream background
+          brightness: Brightness.light,
+        ),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFFFF8E1),
+        appBarTheme: AppBarTheme(
+          backgroundColor: const Color(0xFFFF9800),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          titleTextStyle: GoogleFonts.poppins(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        textTheme: GoogleFonts.poppinsTextTheme(Theme.of(context).textTheme),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFFF9800),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFFF9800),
+            side: const BorderSide(color: Color(0xFFFF9800)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFFFF9800),
+          contentTextStyle: TextStyle(color: Colors.white),
+        ),
+      ),
+      home: const UserTypeSelectionPage(),
     );
   }
 }

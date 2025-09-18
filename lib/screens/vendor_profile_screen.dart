@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/vendor.dart';
 import 'vendor_details_screen.dart';
 import '../services/vendor_api.dart';
 import 'map_picker_screen.dart';
-import 'vendor_login_screen.dart';
+import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VendorProfileScreen extends StatefulWidget {
@@ -15,13 +16,14 @@ class VendorProfileScreen extends StatefulWidget {
   State<VendorProfileScreen> createState() => _VendorProfileScreenState();
 }
 
-class _VendorProfileScreenState extends State<VendorProfileScreen> {
+class _VendorProfileScreenState extends State<VendorProfileScreen>
+    with SingleTickerProviderStateMixin {
   late Vendor _vendor;
   bool _available = true;
   bool _checkedIn = false;
   bool _availabilityUpdating = false;
   final TextEditingController _locController = TextEditingController();
-
+  late TabController _tabController;
   @override
   void initState() {
     super.initState();
@@ -29,6 +31,66 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
     _available = _vendor.available ?? true;
     if (_vendor.latitude != null && _vendor.longitude != null) {
       _locController.text = '${_vendor.latitude}, ${_vendor.longitude}';
+    }
+    _tabController = TabController(length: 2, vsync: this)
+      ..addListener(() {
+        setState(() {}); // Rebuild to update tab colors
+      });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  /// Build a whatsapp URL (wa.me) from the vendor phone and a friendly message.
+  /// This normalizes the phone number to digits only and prefixes '91' if it looks like a 10-digit local Indian number.
+  Future<void> _openWhatsAppCatalogue() async {
+    final rawPhone = _vendor.phone;
+    final digitsOnly = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
+
+    if (digitsOnly.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vendor phone number is not available')),
+      );
+      return;
+    }
+
+    String fullPhone = digitsOnly;
+    // If it looks like a 10-digit local Indian number, add the '91' country code.
+    if (digitsOnly.length == 10) {
+      fullPhone = '91$digitsOnly';
+    } else if (digitsOnly.length == 11 && digitsOnly.startsWith('0')) {
+      // 0XXXXXXXXXX -> remove leading 0 and prefix 91
+      fullPhone = '91${digitsOnly.substring(1)}';
+    }
+    // If it already starts with country code (e.g., 91...), leave as-is.
+
+    final business = _vendor.businessName?.trim().isNotEmpty == true
+        ? _vendor.businessName!
+        : _vendor.name;
+
+    final message =
+        'Hi ${business.isNotEmpty ? business : ''}, I would like to see your catalogue';
+    final encoded = Uri.encodeComponent(message);
+
+    final uri = Uri.parse('https://wa.me/$fullPhone?text=$encoded');
+
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('WhatsApp is not available on this device'),
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not open WhatsApp: $e')));
     }
   }
 
@@ -38,7 +100,8 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Vendor App'),
+          automaticallyImplyLeading: false,
+          title: const Text('Lomoven'),
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
@@ -47,7 +110,9 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                 await prefs.clear();
                 if (!mounted) return;
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const UserTypeSelectionPage(),
+                  ),
                   (route) => false,
                 );
               },
@@ -55,8 +120,12 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
           ],
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Map'),
-              Tab(text: 'Profile'),
+              Tab(
+                child: Text('Map', style: TextStyle(color: Colors.brown)),
+              ),
+              Tab(
+                child: Text('Profile', style: TextStyle(color: Colors.brown)),
+              ),
             ],
           ),
         ),
@@ -68,7 +137,6 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Avatar
                   const SizedBox(height: 8),
                   CircleAvatar(
                     radius: 48,
@@ -85,7 +153,6 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                         onChanged: _availabilityUpdating
                             ? null
                             : (v) async {
-                                // persist availability change
                                 final messenger = ScaffoldMessenger.of(context);
                                 if (_vendor.id == null) {
                                   messenger.showSnackBar(
@@ -103,15 +170,12 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                                     _vendor.id!,
                                     {'available': v},
                                   );
-                                  if (!mounted) {
-                                    return;
-                                  }
+                                  if (!mounted) return;
                                   setState(() {
                                     _vendor = updated;
                                     _available = updated.available ?? v;
                                   });
                                 } catch (e) {
-                                  // use captured messenger to avoid BuildContext after await
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text('Update failed: $e'),
@@ -182,7 +246,6 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                                   onPressed: _checkedIn
                                       ? null
                                       : () async {
-                                          // check-in: pick current location and mark checked in
                                           final picked =
                                               await Navigator.push<LatLng?>(
                                                 context,
@@ -213,7 +276,6 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                                   onPressed: !_checkedIn
                                       ? null
                                       : () async {
-                                          // check-out: mark not available
                                           setState(() => _checkedIn = false);
                                           await updateVendor(_vendor.id ?? '', {
                                             'available': false,
@@ -238,16 +300,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                   ListTile(
                     title: const Text('Menu'),
                     trailing: const Icon(Icons.arrow_forward_ios),
-                    onTap: () => showDialog(
-                      context: context,
-                      builder: (_) => AlertDialog(
-                        title: const Text('Menu'),
-                        content: const Text('Page not ready yet'),
-                        actions: [
-                          TextButton(onPressed: null, child: const Text('OK')),
-                        ],
-                      ),
-                    ),
+                    onTap: _openWhatsAppCatalogue,
                   ),
                 ],
               ),
