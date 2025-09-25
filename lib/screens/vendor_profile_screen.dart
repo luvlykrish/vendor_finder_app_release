@@ -75,7 +75,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
         'Hi ${business.isNotEmpty ? business : ''}, I would like to see your catalogue';
     final encoded = Uri.encodeComponent(message);
 
-    final uri = Uri.parse('https://wa.me/$fullPhone?text=$encoded');
+    final uri = Uri.parse('https://wa.me/c/$fullPhone?text=$encoded');
 
     try {
       if (await canLaunchUrl(uri)) {
@@ -101,7 +101,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: const Text('Lomoven'),
+          title: const Text('Vendor Profile'),
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),

@@ -1,18 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'screens/vendor_login_screen.dart';
+import '../helpers/session_helper.dart';
 import 'screens/vendor_profile_screen.dart';
 import 'screens/customer_home_screen.dart';
 import 'screens/user_type_selection_page.dart';
 import 'screens/admin_home_screen.dart';
-import 'services/vendor_api.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
+import 'services/vendor_api.dart'; // keep for vendor fetch
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const VendorFinderApp());
 }
 
@@ -26,10 +22,10 @@ class VendorFinderApp extends StatelessWidget {
       title: 'Lemoven',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFFF9800), // warm orange seed
-          primary: const Color(0xFFFF9800), // orange
-          secondary: const Color(0xFFFFC107), // amber/yellow accent
-          background: const Color(0xFFFFF8E1), // light cream background
+          seedColor: const Color(0xFFFF9800),
+          primary: const Color(0xFFFF9800),
+          secondary: const Color(0xFFFFC107),
+          background: const Color(0xFFFFF8E1),
           brightness: Brightness.light,
         ),
         useMaterial3: true,
@@ -44,7 +40,7 @@ class VendorFinderApp extends StatelessWidget {
             color: Colors.white,
           ),
         ),
-        textTheme: GoogleFonts.poppinsTextTheme(Theme.of(context).textTheme),
+        textTheme: GoogleFonts.poppinsTextTheme(),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFFFF9800),
@@ -68,7 +64,7 @@ class VendorFinderApp extends StatelessWidget {
           contentTextStyle: TextStyle(color: Colors.white),
         ),
       ),
-      home: const UserTypeSelectionPage(),
+      home: const SplashScreen(),
     );
   }
 }
@@ -88,50 +84,46 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkLogin() async {
-    final prefs = await SharedPreferences.getInstance();
-    final phone = prefs.getString("phone");
-    final userType = prefs.getString("userType");
+    final session = await SessionHelper.getSession();
+    final phone = session["phone"];
+    final userType = session["userType"];
 
-    await Future.delayed(const Duration(seconds: 1)); // splash delay
+    await Future.delayed(const Duration(seconds: 1));
 
-    if (!mounted) return; // ✅ check immediately after async
+    if (!mounted) return;
 
+    // Decide where to go based on stored info
     if (phone != null && userType != null) {
-      try {
-        final vendor = await getVendorByPhone(phone);
-
-        if (!mounted) return;
-
-        if (vendor.vendorType == "admin") {
-          if (!mounted) return;
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
-          );
-        } else if (vendor.vendorType == "customer") {
-          if (!mounted) return;
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => CustomerHomeScreen(phone: phone)),
-          );
-        } else {
-          if (!mounted) return;
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(
-              builder: (_) => VendorProfileScreen(vendor: vendor),
-            ),
-          );
-        }
-      } catch (e) {
-        if (!mounted) return;
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
+      if (userType == "admin") {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
         );
+        return;
+      } else if (userType == "customer") {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => CustomerHomeScreen(phone: phone)),
+        );
+        return;
+      } else if (userType == "vendor") {
+        final vendor = await getVendorByPhone(phone);
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => VendorProfileScreen(vendor: vendor),
+          ),
+        );
+        return;
       }
-    } else {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const VendorLoginScreen()),
-      );
     }
+
+    // No saved session → go to selection
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
+    );
   }
 
   @override

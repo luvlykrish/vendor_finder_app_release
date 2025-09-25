@@ -1,11 +1,11 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
+import '../services/vendor_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'vendor_details_screen.dart';
 import '../models/vendor.dart';
+import '../models/category.dart';
 import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,11 +22,34 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   LatLng? customerLocation;
   List<dynamic> vendors = [];
   bool isLoading = true;
+  bool filterAvailableOnly =
+      true; // Set to true by default to show available vendors
+  bool isRangeFilterEnabled =
+      false; // New flag to enable/disable range filtering
 
+  String? filterCategory;
+  String filterBusinessText = '';
+  RangeValues filterRange = const RangeValues(
+    0.0,
+    10.0,
+  ); // Default range 0-10km
+  final categories = Category.predefined();
+  Category? selectedCategory;
+  int pageNumber = 1;
+  final int pageSize = 5; // Reduced page size to show fewer items per page
+  List<dynamic> displayedVendors = [];
   @override
   void initState() {
     super.initState();
     _initCustomerLocation();
+  }
+
+  List<dynamic> get filteredVendors => vendors;
+
+  List<dynamic> get paginatedVendors {
+    final filtered = filteredVendors;
+    final endIndex = (pageNumber * pageSize).clamp(0, filtered.length);
+    return filtered.take(endIndex).toList();
   }
 
   Future<void> _initCustomerLocation() async {
@@ -63,25 +86,51 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   Future<void> _fetchVendors() async {
     try {
-      final response = await http.get(
-        Uri.parse(
-          "https://mac-draughtier-nonmyopically.ngrok-free.app/api/vendors",
-        ),
+      debugPrint('==== FETCHING VENDORS ====');
+      debugPrint('Filters:');
+      debugPrint('- Available Only: $filterAvailableOnly');
+      debugPrint('- Category: ${selectedCategory?.name}');
+      debugPrint('- Search Text: "$filterBusinessText"');
+      debugPrint(
+        '- Location: ${customerLocation?.latitude}, ${customerLocation?.longitude}',
       );
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        final filtered = (data as List)
-            .where((v) => v["vendorType"] == "vendor")
-            .toList();
-        setState(() {
-          vendors = filtered;
-          isLoading = false;
-        });
+      debugPrint('- Range: ${filterRange.end}km');
+
+      final filteredVendors = await getFilteredVendors(
+        available: filterAvailableOnly,
+        category: selectedCategory?.name == 'Any'
+            ? null
+            : selectedCategory?.name,
+        query: filterBusinessText.isEmpty ? null : filterBusinessText,
+        lat: isRangeFilterEnabled ? customerLocation?.latitude : null,
+        lng: isRangeFilterEnabled ? customerLocation?.longitude : null,
+        maxDistanceKm: isRangeFilterEnabled && filterRange.end < 5000.0
+            ? filterRange.end
+            : null, // Only apply distance filter if enabled and range is reasonable
+      );
+
+      debugPrint('Received ${filteredVendors.length} vendors from service');
+      if (filteredVendors.isNotEmpty) {
+        debugPrint('First vendor details: ${filteredVendors.first.toJson()}');
       } else {
-        setState(() => isLoading = false);
+        debugPrint('No vendors returned from service');
       }
-    } catch (e) {
+
+      // Convert Vendor objects to Map for the UI
+      final vendorMaps = filteredVendors.map((v) => v.toJson()).toList();
+      debugPrint('Converted ${vendorMaps.length} vendors to maps');
+      if (vendorMaps.isNotEmpty) {
+        debugPrint('First vendor map: ${vendorMaps.first}');
+      }
+
+      setState(() {
+        vendors = vendorMaps;
+        isLoading = false;
+      });
+      debugPrint('==== FETCH COMPLETE ====\n');
+    } catch (e, stack) {
       debugPrint("Error fetching vendors: $e");
+      debugPrint("Stack trace: $stack");
       setState(() => isLoading = false);
     }
   }
@@ -98,9 +147,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
-  Future<void> _launchCatalog(String catalogUrl) async {
-    if (catalogUrl.isEmpty) return;
-    final uri = Uri.parse(catalogUrl);
+  Future<void> _launchCatalog(String phone) async {
+    final normalized = phone.startsWith('91') || phone.startsWith('+91')
+        ? phone.replaceAll('+', '')
+        : '91$phone';
+    final uri = Uri.parse("https://wa.me/c/$normalized");
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
@@ -123,6 +174,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Vendor Finder"),
+        automaticallyImplyLeading: false,
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -175,14 +227,137 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
           ),
 
-          // Vendor list
+          // Filter Box
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  title: const Text('Available Only'),
+                  value: filterAvailableOnly,
+                  onChanged: (val) {
+                    setState(() {
+                      filterAvailableOnly = val;
+                      pageNumber = 1;
+                    });
+                    _fetchVendors();
+                  },
+                ),
+                DropdownButtonFormField<Category>(
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  initialValue: selectedCategory,
+                  items: categories
+                      .map(
+                        (cat) => DropdownMenuItem<Category>(
+                          value: cat,
+                          child: Text(cat.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (Category? newCat) {
+                    setState(() {
+                      selectedCategory = newCat;
+                      pageNumber = 1;
+                    });
+                    _fetchVendors();
+                  },
+                ),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Search Business',
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      filterBusinessText = val;
+                      pageNumber = 1;
+                    });
+                    _fetchVendors();
+                  },
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: CheckboxListTile(
+                        title: const Text('Enable Range Filter'),
+                        value: isRangeFilterEnabled,
+                        onChanged: (bool? value) {
+                          setState(() {
+                            isRangeFilterEnabled = value ?? false;
+                            pageNumber = 1;
+                          });
+                          _fetchVendors();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                if (isRangeFilterEnabled)
+                  Row(
+                    children: [
+                      const Text('Range (km):'),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            RangeSlider(
+                              values: RangeValues(
+                                filterRange.start.clamp(0.0, 50.0),
+                                filterRange.end.clamp(filterRange.start, 50.0),
+                              ),
+                              min: 0.0,
+                              max: 50.0,
+                              divisions: 50,
+                              labels: RangeLabels(
+                                '${filterRange.start.toStringAsFixed(1)} km',
+                                '${filterRange.end.toStringAsFixed(1)} km',
+                              ),
+                              onChanged: (RangeValues values) {
+                                setState(() {
+                                  double start = values.start;
+                                  double end = values.end;
+
+                                  // Ensure values are within bounds
+                                  start = start.clamp(0.0, 50.0);
+                                  end = end.clamp(start, 50.0);
+
+                                  filterRange = RangeValues(start, end);
+                                  pageNumber = 1;
+                                });
+                                _fetchVendors();
+                              },
+                            ),
+                            Text(
+                              'Distance: ${filterRange.start.toStringAsFixed(1)} - ${filterRange.end.toStringAsFixed(1)} km',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+
+          // Vendor List with Pagination
           Expanded(
-            child: vendors.isEmpty
+            child: paginatedVendors.isEmpty
                 ? const Center(child: Text("No vendors found"))
                 : ListView.builder(
-                    itemCount: vendors.length,
+                    itemCount: paginatedVendors.length + 1,
                     itemBuilder: (context, index) {
-                      final vendor = vendors[index];
+                      if (index == paginatedVendors.length &&
+                          paginatedVendors.length < filteredVendors.length) {
+                        return TextButton(
+                          onPressed: () => setState(() => pageNumber++),
+                          child: const Text('Load More'),
+                        );
+                      }
+                      if (index >= paginatedVendors.length) {
+                        return const SizedBox.shrink();
+                      }
+
+                      final vendor = paginatedVendors[index];
                       final bool isAvailable = vendor["available"] == true;
                       final String statusText = isAvailable
                           ? "Available"
@@ -290,9 +465,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                       label: const Text("Menu"),
                                       onPressed: () {
                                         final catalogUrl =
-                                            vendor["whatsappCatalogUrl"] ??
-                                            vendor["catalogUrl"] ??
-                                            "";
+                                            vendor["phone"] ?? "";
                                         if (catalogUrl.isNotEmpty) {
                                           _launchCatalog(catalogUrl);
                                         } else {
@@ -341,6 +514,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                         builder: (_) => VendorDetailsScreen(
                                           vendor: Vendor.fromJson(vendor),
                                           isAdmin: false,
+                                          isVendor: false,
+                                          showLogout: true,
                                         ),
                                       ),
                                     );

@@ -38,7 +38,7 @@ class VendorDetailsScreen extends StatelessWidget {
           ? AppBar(
               // Only show title & logout when showLogout is true
               title: const Text('Vendor Details'),
-              leading: const SizedBox.shrink(), // hide back button
+              //leading: const SizedBox.shrink(), // hide back button
               actions: [
                 IconButton(
                   icon: const Icon(Icons.logout),

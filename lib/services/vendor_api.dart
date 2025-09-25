@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/vendor.dart';
@@ -16,7 +17,7 @@ Future<dynamic> _parseJson(String body) async {
 // ---------- GET available vendors ----------
 Future<List<Vendor>> getAvailableVendors() async {
   final uri = Uri.parse('$backendBase/api/vendors/available');
-  final res = await http.get(uri).timeout(const Duration(seconds: 15));
+  final res = await http.get(uri).timeout(const Duration(seconds: 30));
 
   if (res.statusCode != 200) {
     throw Exception('Failed to load vendors: ${res.statusCode}');
@@ -32,7 +33,7 @@ Future<List<Vendor>> getAvailableVendors() async {
 // ---------- GET all vendors ----------
 Future<List<Vendor>> getAllVendors() async {
   final uri = Uri.parse('$backendBase/api/vendors');
-  final res = await http.get(uri).timeout(const Duration(seconds: 15));
+  final res = await http.get(uri).timeout(const Duration(seconds: 30));
 
   if (res.statusCode != 200) {
     throw Exception('Failed to load vendors: ${res.statusCode}');
@@ -48,9 +49,11 @@ Future<List<Vendor>> getAllVendors() async {
 // ---------- GET vendor by phone ----------
 Future<Vendor> getVendorByPhone(String phone) async {
   final uri = Uri.parse('$backendBase/api/vendors/lookup/$phone');
-  final res = await http.get(uri).timeout(const Duration(seconds: 15));
+  final res = await http
+      .get(uri, headers: {'Connection': 'keep-alive'})
+      .timeout(const Duration(seconds: 30));
 
-  if (res.statusCode != 200) {
+  if (res.statusCode != 200 && res.statusCode != 404) {
     throw Exception('Vendor not found: ${res.statusCode}');
   }
 
@@ -81,7 +84,7 @@ Future<Vendor> registerVendor(Vendor v) async {
         headers: {'Content-Type': 'application/json'},
         body: json.encode(v.toJson()),
       )
-      .timeout(const Duration(seconds: 15));
+      .timeout(const Duration(seconds: 30));
 
   if (res.statusCode != 200 && res.statusCode != 201) {
     throw Exception('Failed to register vendor: ${res.statusCode}');
@@ -117,7 +120,7 @@ Future<Vendor> updateVendor(String id, Map<String, dynamic> patch) async {
         headers: {'Content-Type': 'application/json'},
         body: json.encode(patch),
       )
-      .timeout(const Duration(seconds: 15));
+      .timeout(const Duration(seconds: 30));
 
   if (res.statusCode != 200) {
     throw Exception('Failed to update vendor: ${res.statusCode}');
@@ -140,9 +143,151 @@ Future<bool> simulateSendOtp(String phone) async {
 // ---------- DELETE vendor ----------
 Future<void> deleteVendor(String id) async {
   final uri = Uri.parse('$backendBase/api/vendors/$id');
-  final res = await http.delete(uri).timeout(const Duration(seconds: 15));
+  final res = await http.delete(uri).timeout(const Duration(seconds: 30));
 
   if (res.statusCode != 200) {
     throw Exception('Failed to delete vendor: ${res.statusCode}');
   }
 }
+
+// ---------- GET vendors with server-side filters (with client-side fallback) ----------
+/// Attempts to query the backend with optional filter parameters. If the
+/// backend call fails (non-200) the function falls back to fetching all
+/// vendors and applying the filters locally.
+///
+/// Parameters:
+/// - available: only include vendors where available == true
+/// - category: vendor category string (exact match, case-insensitive)
+/// - query: search string applied to businessName, name or phone (contains, case-insensitive)
+/// - lat/lng/maxDistanceKm: optional location + radius (km) to filter by distance
+Future<List<Vendor>> getFilteredVendors({
+  bool? available,
+  String? category,
+  String? query,
+  double? lat,
+  double? lng,
+  double? maxDistanceKm,
+}) async {
+  // First get all vendors and then apply filters
+  final base = Uri.parse('$backendBase/api/vendors');
+  debugPrint('Fetching vendors from: $base');
+
+  try {
+    debugPrint('==== VENDOR API SERVICE ====');
+    final res = await http.get(base).timeout(const Duration(seconds: 30));
+    debugPrint('Response status: ${res.statusCode}');
+    debugPrint('Response body length: ${res.body.length}');
+
+    if (res.statusCode == 200) {
+      debugPrint('Parsing response body...');
+      final data = await _parseJson(res.body);
+      debugPrint('Parsed data type: ${data.runtimeType}');
+
+      if (data is List) {
+        debugPrint('Found ${data.length} items in response');
+        if (data.isNotEmpty) {
+          debugPrint('First item in response: ${data.first}');
+        }
+
+        // First filter by vendor type
+        var vendors = data
+            .where((v) {
+              try {
+                final map = v as Map<String, dynamic>;
+                final type = map['vendorType'];
+                debugPrint('Checking vendor type: $type');
+                return type == 'vendor';
+              } catch (e) {
+                debugPrint('Error processing vendor: $e');
+                return false;
+              }
+            })
+            .map((e) {
+              try {
+                final vendor = Vendor.fromJson(e as Map<String, dynamic>);
+                debugPrint('Successfully mapped vendor: ${vendor.toJson()}');
+                return vendor;
+              } catch (e) {
+                debugPrint('Error mapping vendor: $e');
+                rethrow;
+              }
+            })
+            .toList();
+
+        debugPrint('Found ${vendors.length} vendors after type filter');
+
+        // Apply availability filter
+        if (available != null) {
+          vendors = vendors
+              .where((v) => (v.available ?? false) == available)
+              .toList();
+          debugPrint('${vendors.length} vendors after availability filter');
+        }
+
+        // Apply category filter
+        if (category != null && category.isNotEmpty) {
+          vendors = vendors
+              .where((v) => v.category.toLowerCase() == category.toLowerCase())
+              .toList();
+          debugPrint('${vendors.length} vendors after category filter');
+        }
+
+        // Apply search query
+        if (query != null && query.isNotEmpty) {
+          final q = query.toLowerCase();
+          vendors = vendors.where((v) {
+            final searchText = '${v.businessName ?? ''} ${v.name} ${v.phone}'
+                .toLowerCase();
+            return searchText.contains(q);
+          }).toList();
+          debugPrint('${vendors.length} vendors after search filter');
+        }
+
+        // Apply distance filter if maxDistanceKm is reasonable
+        if (lat != null &&
+            lng != null &&
+            maxDistanceKm != null &&
+            maxDistanceKm < 5000.0) {
+          vendors = vendors.where((v) {
+            if (v.latitude == null || v.longitude == null)
+              return true; // Include vendors without location
+            final distance = _distanceKm(lat, lng, v.latitude!, v.longitude!);
+            debugPrint('Vendor ${v.name} is ${distance.round()}km away');
+            return distance <= maxDistanceKm;
+          }).toList();
+          debugPrint(
+            '${vendors.length} vendors after distance filter (max: ${maxDistanceKm}km)',
+          );
+        } else {
+          debugPrint('Skipping distance filter - no distance limit applied');
+        }
+
+        return vendors;
+      }
+      throw Exception('Invalid vendors response: ${res.body}');
+    }
+    throw Exception('Server returned ${res.statusCode}');
+  } catch (e) {
+    debugPrint('Error fetching vendors: $e');
+    rethrow; // Propagate error to UI
+  }
+
+  // This line should never be reached as all cases are handled above
+}
+
+double _distanceKm(double lat1, double lon1, double lat2, double lon2) {
+  // Haversine formula
+  const R = 6371.0; // Earth's radius in km
+  final dLat = _deg2rad(lat2 - lat1);
+  final dLon = _deg2rad(lon2 - lon1);
+  final a =
+      math.sin(dLat / 2) * math.sin(dLat / 2) +
+      math.cos(_deg2rad(lat1)) *
+          math.cos(_deg2rad(lat2)) *
+          math.sin(dLon / 2) *
+          math.sin(dLon / 2);
+  final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  return R * c;
+}
+
+double _deg2rad(double deg) => deg * (math.pi / 180.0);

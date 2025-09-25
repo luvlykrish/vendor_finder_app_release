@@ -1,17 +1,19 @@
+// vendor_login_screen.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../services/vendor_api.dart';
 import 'vendor_profile_screen.dart';
 import 'admin_home_screen.dart';
 import 'customer_home_screen.dart';
 import '../models/user_type.dart';
-// Add this enum at the top of your file or in a separate file
+import 'vendor_registration_screen.dart';
+import 'customer_registration_screen.dart';
+import '../helpers/otp_helper.dart'; // <-- your helper
 
 class VendorLoginScreen extends StatefulWidget {
-  final UserType? userType; // Accept user type from selection page
-
+  final UserType? userType;
   const VendorLoginScreen({super.key, this.userType});
 
   @override
@@ -21,25 +23,29 @@ class VendorLoginScreen extends StatefulWidget {
 class _VendorLoginScreenState extends State<VendorLoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _otpController = TextEditingController();
+
   bool _otpSent = false;
   bool _loading = false;
-  String _userType = "vendor"; // Default value
-  String? _verificationId;
-  int _resendSeconds = 60;
-  Timer? _timer;
+  String _userType = "vendor";
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  int _resendSeconds = 0;
+  Timer? _timer;
+  String _reqId = "";
+
+  // Instantiate your helper (replace with real credentials)
+  final OtpHelper _otpHelper = OtpHelper(
+    widgetId: '356974736a7a343432393638',
+    tokenAuth: '470043T6QhcxFaleC68cefca5P1',
+  );
 
   @override
   void initState() {
     super.initState();
-    // Set user type based on parameter from selection page
     if (widget.userType != null) {
       _userType = _getUserTypeString(widget.userType!);
     }
   }
 
-  // Convert enum to string
   String _getUserTypeString(UserType userType) {
     switch (userType) {
       case UserType.customer:
@@ -51,221 +57,291 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     }
   }
 
-  // Get color based on user type
-  Color _getUserTypeColor() {
-    switch (_userType) {
-      case 'customer':
-        return Color(0xFFED8936);
-      case 'vendor':
-        return Color(0xFFED8936);
-      case 'admin':
-        return Color(0xFFED8936);
-      default:
-        return Color(0xFFED8936);
-    }
-  }
+  Color _getUserTypeColor() => const Color(0xFFED8936);
 
-  // Get icon based on user type
-  IconData _getUserTypeIcon() {
-    switch (_userType) {
-      case 'customer':
-        return Icons.person_outline;
-      case 'vendor':
-        return Icons.store;
-      case 'admin':
-        return Icons.admin_panel_settings;
-      default:
-        return Icons.person;
-    }
-  }
-
-  // ------------------- SEND OTP -------------------
-  Future<void> _sendOtpFirebase() async {
+  // ---------- SEND OTP (via your helper) ----------
+  Future<void> _sendOtpMsg91() async {
     final rawPhone = _phoneController.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
     if (rawPhone.isEmpty) {
-      _showError("Enter mobile number");
-      return;
-    }
-
-    final phoneNumber = '+91$rawPhone';
-
-    setState(() {
-      _loading = true;
-      _otpSent = false;
-      _resendSeconds = 60;
-    });
-
-    try {
-      await _auth.verifyPhoneNumber(
-        phoneNumber: phoneNumber,
-        verificationCompleted: (PhoneAuthCredential credential) async {
-          try {
-            await _auth.signInWithCredential(credential);
-            await _proceedLogin();
-          } catch (e) {
-            _showError("Auto verification failed: $e");
-          }
-        },
-        verificationFailed: (FirebaseAuthException e) {
-          if (!mounted) return;
-          setState(() => _loading = false);
-          _showError('Verification failed: ${e.message}');
-        },
-        codeSent: (String verificationId, int? resendToken) {
-          if (!mounted) return;
-          setState(() {
-            _otpSent = true;
-            _verificationId = verificationId;
-            _loading = false;
-          });
-          _startResendTimer();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('OTP sent to +91$rawPhone'),
-              backgroundColor: _getUserTypeColor(),
-            ),
-          );
-        },
-        codeAutoRetrievalTimeout: (String verificationId) {
-          // Do not overwrite _verificationId here
-        },
-        timeout: const Duration(seconds: 60),
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text("Enter mobile number"),
+          backgroundColor: Colors.red,
+        ),
       );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      _showError('Failed to send OTP: $e');
-    }
-  }
-
-  // ------------------- RESEND TIMER -------------------
-  void _startResendTimer() {
-    _timer?.cancel();
-    _resendSeconds = 60;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_resendSeconds == 0) {
-        timer.cancel();
-      } else {
-        if (mounted) setState(() => _resendSeconds--);
-      }
-    });
-  }
-
-  // ------------------- VERIFY OTP -------------------
-  Future<void> _verifyOtpFirebase() async {
-    final smsCode = _otpController.text.trim();
-
-    if (smsCode.isEmpty) {
-      _showError('Enter OTP');
-      return;
-    }
-    if (_verificationId == null) {
-      _showError('No OTP session found, please resend OTP');
       return;
     }
 
     setState(() => _loading = true);
 
     try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: _verificationId!,
-        smsCode: smsCode,
-      );
+      // 1) Check if number is registered in your system
+      final vendor = await getVendorByPhone(rawPhone);
 
-      final userCredential = await _auth.signInWithCredential(credential);
-      if (userCredential.user == null) {
-        _showError("Firebase user is null after sign-in");
+      if ((vendor.phone).isEmpty) {
+        // Number not registered -> redirect to registration page
+        if (_userType == "vendor") {
+          navigator.push(
+            MaterialPageRoute(
+              builder: (_) => VendorRegistrationScreen(phone: rawPhone),
+            ),
+          );
+        } else if (_userType == "customer") {
+          navigator.push(
+            MaterialPageRoute(
+              builder: (_) => CustomerRegistrationScreen(phone: rawPhone),
+            ),
+          );
+        } else {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text("Number not registered and user type invalid"),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+
         setState(() => _loading = false);
         return;
       }
 
-      await _proceedLogin();
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      debugPrint("FirebaseAuthException: code=${e.code}, message=${e.message}");
+      // 2) Number exists -> call helper (note named params)
+      final response = await _otpHelper.sendOTP(
+        identifier: '91$rawPhone',
+        context: context,
+      );
 
-      switch (e.code) {
-        case 'invalid-verification-code':
-          _showError('Invalid OTP, please try again');
-          break;
-        case 'session-expired':
-          _showError('OTP session expired, please resend');
-          break;
-        default:
-          _showError('Verification failed: ${e.message}');
+      if (response != null && response['type'] == 'success') {
+        if (response.containsKey('access-token') ||
+            response.containsKey('accessToken')) {
+          await _proceedLogin();
+        } else {
+          String reqId = '';
+          if (response['message'] is String &&
+              (response['message'] as String).isNotEmpty) {
+            reqId = response['message'];
+          } else if (response['data'] != null &&
+              response['data']['reqId'] != null) {
+            reqId = response['data']['reqId'];
+          }
+          setState(() {
+            _reqId = reqId;
+            _otpSent = true;
+            _resendSeconds = 60;
+            _loading = false;
+          });
+          _startResendTimer();
+        }
+      } else {
+        setState(() => _loading = false);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("Failed to send OTP"),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     } catch (e, st) {
-      if (!mounted) return;
+      debugPrint('Send OTP error: $e\n$st');
       setState(() => _loading = false);
-      debugPrint("Verify OTP error: $e\n$st");
-      _showError('Error verifying OTP: $e');
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Failed to send OTP: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
-  // ------------------- PROCEED LOGIN -------------------
-  Future<void> _proceedLogin() async {
+  void _startResendTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 0) {
+        timer.cancel();
+        setState(() {}); // refresh UI
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  // ---------- VERIFY OTP (via your helper) ----------
+  Future<void> _verifyOtpMsg91() async {
+    final otp = _otpController.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (otp.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Enter OTP'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    setState(() => _loading = true);
     try {
-      final rawPhone = _phoneController.text.trim();
-      final cleanPhone = rawPhone.startsWith('+91')
-          ? rawPhone.substring(3)
-          : rawPhone;
+      final response = await _otpHelper.verifyOTP(
+        reqId: _reqId,
+        otp: otp,
+        context: context,
+      );
 
-      final vendor = await getVendorByPhone(cleanPhone);
+      if (response != null && response['type'] == 'success') {
+        await _proceedLogin();
+      } else {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('OTP verification failed'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e, st) {
+      debugPrint('verifyOTP error: $e\n$st');
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Verification failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
-      if (!mounted) return;
+  // ---------- RESEND (wrap your helper) ----------
+  Future<void> _resendOtpMsg91() async {
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (_reqId.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No OTP request to retry'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final response = await _otpHelper.resendOTP(
+        reqId: _reqId,
+        context: context,
+      );
+      if (response != null && response['type'] == 'success') {
+        setState(() {
+          _resendSeconds = 60;
+        });
+        _startResendTimer();
+      } else {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Resend failed'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Resend failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  // ---------- PROCEED LOGIN ----------
+  Future<void> _proceedLogin() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    try {
+      String rawPhone = _phoneController.text.trim();
+      if (rawPhone.startsWith('+91')) rawPhone = rawPhone.substring(3);
+
+      final vendor = await getVendorByPhone(rawPhone);
 
       switch (_userType) {
         case "vendor":
           if (vendor.vendorType == "vendor") {
-            await _saveSession(cleanPhone, "vendor");
-            Navigator.of(context).pushReplacement(
+            await _saveSession(rawPhone, "vendor");
+            navigator.pushReplacement(
               MaterialPageRoute(
                 builder: (_) => VendorProfileScreen(vendor: vendor),
               ),
             );
           } else {
-            _showError("This number is not registered as Vendor");
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text("This number is not registered as Vendor"),
+                backgroundColor: Colors.red,
+              ),
+            );
           }
           break;
 
         case "admin":
           if (vendor.vendorType == "admin") {
-            await _saveSession(cleanPhone, "admin");
-            Navigator.of(context).pushReplacement(
+            await _saveSession(rawPhone, "admin");
+            navigator.pushReplacement(
               MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
             );
           } else {
-            _showError("This number is not registered as Admin");
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text("This number is not registered as Admin"),
+                backgroundColor: Colors.red,
+              ),
+            );
           }
           break;
 
         case "customer":
           if (vendor.vendorType == "customer") {
-            await _saveSession(cleanPhone, "customer");
-            Navigator.of(context).pushReplacement(
+            await _saveSession(rawPhone, "customer");
+            navigator.pushReplacement(
               MaterialPageRoute(
-                builder: (_) => CustomerHomeScreen(phone: cleanPhone),
+                builder: (_) => CustomerHomeScreen(phone: rawPhone),
               ),
             );
           } else {
-            _showError("This number is not registered as Customer");
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text("This number is not registered as Customer"),
+                backgroundColor: Colors.red,
+              ),
+            );
           }
           break;
 
         default:
-          _showError("Invalid user type selected");
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text("Invalid user type selected"),
+              backgroundColor: Colors.red,
+            ),
+          );
       }
     } catch (e, st) {
-      debugPrint("Login error: $e\n$st");
-      if (!mounted) return;
-      _showError("Login failed: $e");
-    } finally {
-      setState(() => _loading = false);
+      debugPrint('proceedLogin error: $e\n$st');
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text("Login failed: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
-  // ------------------- SAVE SESSION -------------------
   Future<void> _saveSession(String phone, String type) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString("phone", phone);
@@ -273,24 +349,18 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     await prefs.setBool("loggedIn", true);
   }
 
-  void _showError(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: Colors.red[400]),
-    );
-  }
-
   @override
   void dispose() {
     _timer?.cancel();
+    _phoneController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
-  // ------------------- UI -------------------
+  // ---------- UI ----------
   @override
   Widget build(BuildContext context) {
     final userTypeColor = _getUserTypeColor();
-    final userTypeIcon = _getUserTypeIcon();
 
     return Scaffold(
       backgroundColor: Colors.grey[50],
@@ -298,273 +368,83 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
         title: Text('${_userType.toUpperCase()} Login'),
         backgroundColor: userTypeColor,
         foregroundColor: Colors.white,
-        elevation: 0,
       ),
       body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // User Type Indicator Card
-              Container(
-                padding: EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  boxShadow: [
-                    BoxShadow(
-                      color: userTypeColor.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: userTypeColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(userTypeIcon, color: userTypeColor, size: 30),
-                    ),
-                    SizedBox(width: 15),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Logging in as',
-                            style: TextStyle(
-                              color: Colors.grey[600],
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            _userType.toUpperCase(),
-                            style: TextStyle(
-                              color: userTypeColor,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Option to change user type if not coming from selection page
-                    if (widget.userType == null)
-                      PopupMenuButton<String>(
-                        icon: Icon(Icons.more_vert, color: userTypeColor),
-                        onSelected: (String value) {
-                          setState(() {
-                            _userType = value;
-                          });
-                        },
-                        itemBuilder: (BuildContext context) => [
-                          PopupMenuItem(value: "vendor", child: Text("Vendor")),
-                          PopupMenuItem(value: "admin", child: Text("Admin")),
-                          PopupMenuItem(
-                            value: "customer",
-                            child: Text("Customer"),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          children: [
+            TextField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: "Mobile Number",
+                prefixText: '+91 ',
+                prefixIcon: Icon(Icons.phone, color: userTypeColor),
               ),
+              maxLength: 10,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: (_loading || (_resendSeconds > 0 && _otpSent))
+                  ? null
+                  : _sendOtpMsg91,
+              style: ElevatedButton.styleFrom(backgroundColor: userTypeColor),
+              child: _loading
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text("Send OTP"),
+            ),
 
-              SizedBox(height: 30),
-
-              // Phone Number Input
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 10,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
+            if (_otpSent) ...[
+              const SizedBox(height: 30),
+              TextField(
+                controller: _otpController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: "Enter OTP",
+                  prefixIcon: Icon(Icons.security, color: userTypeColor),
                 ),
-                child: TextFormField(
-                  controller: _phoneController,
-                  decoration: InputDecoration(
-                    labelText: 'Mobile Number',
-                    prefixText: '+91 ',
-                    prefixIcon: Icon(Icons.phone, color: userTypeColor),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      borderSide: BorderSide.none,
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 16,
-                    ),
+                maxLength: 6,
+              ),
+              const SizedBox(height: 10),
+
+              if (_resendSeconds > 0)
+                Text(
+                  "OTP expires in $_resendSeconds s",
+                  style: TextStyle(color: Colors.grey[700]),
+                )
+              else
+                TextButton(
+                  onPressed: _loading ? null : _resendOtpMsg91,
+                  child: Text(
+                    "Resend OTP",
+                    style: TextStyle(color: userTypeColor),
                   ),
-                  keyboardType: TextInputType.phone,
-                  maxLength: 10,
                 ),
-              ),
 
-              SizedBox(height: 20),
-
-              // Send OTP Button
+              const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: _loading ? null : _sendOtpFirebase,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: userTypeColor,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  elevation: 3,
-                ),
+                onPressed: _loading ? null : _verifyOtpMsg91,
+                style: ElevatedButton.styleFrom(backgroundColor: userTypeColor),
                 child: _loading
-                    ? SizedBox(
-                        height: 20,
-                        width: 20,
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white,
-                          ),
+                          color: Colors.white,
                         ),
                       )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.sms),
-                          SizedBox(width: 8),
-                          Text('Send OTP', style: TextStyle(fontSize: 16)),
-                        ],
-                      ),
+                    : const Text("Verify & Login"),
               ),
-
-              // OTP Section
-              if (_otpSent) ...[
-                SizedBox(height: 30),
-
-                // OTP Input
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 10,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: TextFormField(
-                    controller: _otpController,
-                    decoration: InputDecoration(
-                      labelText: 'Enter OTP',
-                      prefixIcon: Icon(Icons.security, color: userTypeColor),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(15),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                    ),
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                  ),
-                ),
-
-                SizedBox(height: 15),
-
-                // Resend Timer
-                Container(
-                  padding: EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: userTypeColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.timer, color: userTypeColor, size: 18),
-                      SizedBox(width: 8),
-                      Text(
-                        _resendSeconds > 0
-                            ? 'Resend OTP in $_resendSeconds seconds'
-                            : 'You can resend OTP now',
-                        style: TextStyle(
-                          color: userTypeColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                SizedBox(height: 20),
-
-                // Verify Button
-                ElevatedButton(
-                  onPressed: _loading ? null : _verifyOtpFirebase,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: userTypeColor,
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    elevation: 3,
-                  ),
-                  child: _loading
-                      ? SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.white,
-                            ),
-                          ),
-                        )
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.login),
-                            SizedBox(width: 8),
-                            Text(
-                              'Verify & Login',
-                              style: TextStyle(fontSize: 16),
-                            ),
-                          ],
-                        ),
-                ),
-
-                // Resend Button
-                if (_resendSeconds == 0)
-                  TextButton(
-                    onPressed: _sendOtpFirebase,
-                    child: Text(
-                      'Resend OTP',
-                      style: TextStyle(
-                        color: userTypeColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );

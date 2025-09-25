@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/vendor.dart';
+import '../models/category.dart';
 import '../services/vendor_api.dart';
 import 'map_picker_screen.dart';
 import 'vendors_list_screen.dart';
@@ -19,12 +20,15 @@ class RegistrationScreen extends StatefulWidget {
 class _RegistrationScreenState extends State<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _categoryController = TextEditingController();
   final _phoneController = TextEditingController();
   final _countryController = TextEditingController(text: '+91');
   final _otpController = TextEditingController();
   final _businessController = TextEditingController();
-  TextEditingController? _categoryFieldController;
+
+  Category? _selectedCategory;
+  final List<Category> _categories = Category.predefined()
+      .where((c) => c.id != null) // Exclude 'Any' option
+      .toList();
 
   LatLng? _pickedLocation;
   bool _isLoading = false;
@@ -35,17 +39,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   String _selectedUserType = 'customer';
 
   static const List<String> _userTypes = ['customer', 'vendor'];
-
-  static const List<String> _vendorCategories = [
-    'Grocery',
-    'Supermarket',
-    'Electronics',
-    'Clothing',
-    'Food',
-    'Pharmacy',
-    'Stationery',
-    'Other',
-  ];
 
   @override
   void initState() {
@@ -71,11 +64,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
     setState(() => _isLoading = true);
 
-    final categoryText =
-        _categoryFieldController?.text.trim().isNotEmpty == true
-        ? _categoryFieldController!.text
-        : _categoryController.text;
-
     final vendor = Vendor(
       name: _nameController.text.trim(),
       businessName:
@@ -83,7 +71,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               _businessController.text.trim().isNotEmpty
           ? _businessController.text.trim()
           : null,
-      category: _selectedUserType == "vendor" ? categoryText.trim() : "N/A",
+      category: _selectedUserType == "vendor"
+          ? _selectedCategory?.id ?? "other"
+          : "N/A",
       phone: _phoneController.text.trim(),
       latitude: _pickedLocation!.latitude,
       longitude: _pickedLocation!.longitude,
@@ -100,11 +90,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       );
 
       _nameController.clear();
-      _categoryController.clear();
       _businessController.clear();
-      _categoryFieldController?.clear();
       _phoneController.clear();
-      setState(() => _pickedLocation = null);
+      setState(() {
+        _pickedLocation = null;
+        _selectedCategory = null;
+      });
     } catch (e) {
       ScaffoldMessenger.of(
         context,
@@ -225,35 +216,24 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       v == null || v.isEmpty ? 'Enter business name' : null,
                 ),
                 const SizedBox(height: 12),
-                Autocomplete<String>(
-                  optionsBuilder: (TextEditingValue textEditingValue) {
-                    final query = textEditingValue.text.toLowerCase();
-                    if (query.isEmpty) return _vendorCategories;
-                    return _vendorCategories.where(
-                      (c) => c.toLowerCase().contains(query),
-                    );
+                DropdownButtonFormField<Category>(
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  value: _selectedCategory,
+                  items: _categories
+                      .map(
+                        (cat) => DropdownMenuItem<Category>(
+                          value: cat,
+                          child: Text(cat.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (Category? newValue) {
+                    setState(() {
+                      _selectedCategory = newValue;
+                    });
                   },
-                  fieldViewBuilder:
-                      (context, textController, focusNode, onFieldSubmitted) {
-                        _categoryFieldController = textController;
-                        if (_categoryController.text.isNotEmpty &&
-                            textController.text.isEmpty) {
-                          textController.text = _categoryController.text;
-                        }
-                        return TextFormField(
-                          controller: textController,
-                          focusNode: focusNode,
-                          decoration: const InputDecoration(
-                            labelText: 'Category',
-                          ),
-                          validator: (v) =>
-                              v == null || v.isEmpty ? 'Enter category' : null,
-                        );
-                      },
-                  onSelected: (selection) {
-                    _categoryController.text = selection;
-                    _categoryFieldController?.text = selection;
-                  },
+                  validator: (v) =>
+                      v == null ? 'Please select a category' : null,
                 ),
               ],
 

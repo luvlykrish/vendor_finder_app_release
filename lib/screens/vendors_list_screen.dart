@@ -54,7 +54,6 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
               final prefs = await SharedPreferences.getInstance();
               await prefs.clear();
 
-              if (!mounted) return;
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
                   builder: (_) => const UserTypeSelectionPage(),
