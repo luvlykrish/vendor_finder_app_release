@@ -22,6 +22,8 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
   bool _available = true;
   bool _checkedIn = false;
   bool _availabilityUpdating = false;
+  bool _homeDelivery = false;
+  bool _homeDeliveryUpdating = false;
   final TextEditingController _locController = TextEditingController();
   late TabController _tabController;
   @override
@@ -29,6 +31,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
     super.initState();
     _vendor = widget.vendor;
     _available = _vendor.available ?? true;
+    _homeDelivery = _vendor.homeDelivery ?? false;
     if (_vendor.latitude != null && _vendor.longitude != null) {
       _locController.text = '${_vendor.latitude}, ${_vendor.longitude}';
     }
@@ -144,68 +147,156 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                   ),
                   const SizedBox(height: 12),
 
-                  // Availability toggle + colored indicator
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Switch(
-                        value: _available,
-                        onChanged: _availabilityUpdating
-                            ? null
-                            : (v) async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                if (_vendor.id == null) {
-                                  messenger.showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Vendor id missing'),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                if (mounted) {
-                                  setState(() => _availabilityUpdating = true);
-                                }
-                                try {
-                                  final updated = await updateVendor(
-                                    _vendor.id!,
-                                    {'available': v},
-                                  );
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _vendor = updated;
-                                    _available = updated.available ?? v;
-                                  });
-                                } catch (e) {
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text('Update failed: $e'),
-                                    ),
-                                  );
-                                } finally {
-                                  if (mounted) {
-                                    setState(
-                                      () => _availabilityUpdating = false,
-                                    );
-                                  }
-                                }
-                              },
+                  // ✅ Combined Available + Home Delivery card row
+                  Card(
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 16,
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _available ? Colors.green : Colors.red,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          _available ? 'Available' : 'Not available',
-                          style: const TextStyle(color: Colors.white),
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          // Available toggle
+                          Row(
+                            children: [
+                              Switch(
+                                value: _available,
+                                onChanged: _availabilityUpdating
+                                    ? null
+                                    : (v) async {
+                                        final messenger = ScaffoldMessenger.of(
+                                          context,
+                                        );
+                                        if (_vendor.id == null) {
+                                          messenger.showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Vendor id missing',
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        if (mounted) {
+                                          setState(
+                                            () => _availabilityUpdating = true,
+                                          );
+                                        }
+                                        try {
+                                          final updated = await updateVendor(
+                                            _vendor.id!,
+                                            {'available': v},
+                                          );
+                                          if (!mounted) return;
+                                          setState(() {
+                                            _vendor = updated;
+                                            _available = updated.available ?? v;
+                                          });
+                                        } catch (e) {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Update failed: $e',
+                                              ),
+                                            ),
+                                          );
+                                        } finally {
+                                          if (mounted) {
+                                            setState(
+                                              () =>
+                                                  _availabilityUpdating = false,
+                                            );
+                                          }
+                                        }
+                                      },
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _available ? "Available" : "Not Available",
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: _available ? Colors.green : Colors.red,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          // Home Delivery toggle
+                          Row(
+                            children: [
+                              Switch(
+                                value: _homeDelivery,
+                                onChanged: _homeDeliveryUpdating
+                                    ? null
+                                    : (v) async {
+                                        final messenger = ScaffoldMessenger.of(
+                                          context,
+                                        );
+                                        if (_vendor.id == null) {
+                                          messenger.showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Vendor id missing',
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        if (mounted) {
+                                          setState(
+                                            () => _homeDeliveryUpdating = true,
+                                          );
+                                        }
+                                        try {
+                                          final updated = await updateVendor(
+                                            _vendor.id!,
+                                            {'homeDelivery': v},
+                                          );
+                                          if (!mounted) return;
+                                          setState(() {
+                                            _vendor = updated;
+                                            _homeDelivery =
+                                                updated.homeDelivery ?? v;
+                                          });
+                                        } catch (e) {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Update failed: $e',
+                                              ),
+                                            ),
+                                          );
+                                        } finally {
+                                          if (mounted) {
+                                            setState(
+                                              () =>
+                                                  _homeDeliveryUpdating = false,
+                                            );
+                                          }
+                                        }
+                                      },
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Home Delivery",
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: _homeDelivery
+                                      ? Colors.green
+                                      : Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
 
                   const SizedBox(height: 16),

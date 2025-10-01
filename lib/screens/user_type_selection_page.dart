@@ -22,7 +22,7 @@ class UserTypeSelectionPage extends StatelessWidget {
                   child: Opacity(
                     opacity: 0.15,
                     child: Image.asset(
-                      'assets/images/transaction_pattern.jpg',
+                      'assets/images/Lomoven-Cart.png',
                       fit: BoxFit.cover,
                     ),
                   ),

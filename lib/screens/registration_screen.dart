@@ -86,7 +86,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       if (!mounted) return;
 
       Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => VendorDetailsScreen(vendor: created)),
+        MaterialPageRoute(
+          builder: (_) => VendorDetailsScreen(
+            vendor: created,
+            isVendor: false,
+            showLogout: true,
+          ),
+        ),
       );
 
       _nameController.clear();

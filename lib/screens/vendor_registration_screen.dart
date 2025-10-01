@@ -24,7 +24,7 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
   final _categoryController = TextEditingController();
   TextEditingController? _categoryFieldController;
   final _otpController = TextEditingController();
-
+  bool _homeDelivery = false;
   LatLng? _pickedLocation;
 
   bool _isLoading = false;
@@ -208,6 +208,7 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
       longitude: _pickedLocation!.longitude,
       available: true,
       vendorType: 'vendor',
+      homeDelivery: _homeDelivery,
     );
 
     try {
@@ -366,6 +367,17 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              // ✅ NEW Home Delivery checkbox
+              Row(
+                children: [
+                  Checkbox(
+                    value: _homeDelivery,
+                    onChanged: (v) =>
+                        setState(() => _homeDelivery = v ?? false),
+                  ),
+                  const Expanded(child: Text('Home Delivery Available')),
+                ],
+              ),
               Row(
                 children: [
                   Checkbox(

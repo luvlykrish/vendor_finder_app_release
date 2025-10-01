@@ -167,6 +167,7 @@ Future<List<Vendor>> getFilteredVendors({
   double? lat,
   double? lng,
   double? maxDistanceKm,
+  bool? homeDelivery, // ✅ NEW PARAMETER
 }) async {
   // First get all vendors and then apply filters
   final base = Uri.parse('$backendBase/api/vendors');
@@ -224,6 +225,14 @@ Future<List<Vendor>> getFilteredVendors({
           debugPrint('${vendors.length} vendors after availability filter');
         }
 
+        // ✅ Apply homeDelivery filter
+        if (homeDelivery != null) {
+          vendors = vendors
+              .where((v) => (v.homeDelivery ?? false) == homeDelivery)
+              .toList();
+          debugPrint('${vendors.length} vendors after homeDelivery filter');
+        }
+
         // Apply category filter
         if (category != null && category.isNotEmpty) {
           vendors = vendors
@@ -249,8 +258,9 @@ Future<List<Vendor>> getFilteredVendors({
             maxDistanceKm != null &&
             maxDistanceKm < 5000.0) {
           vendors = vendors.where((v) {
-            if (v.latitude == null || v.longitude == null)
+            if (v.latitude == null || v.longitude == null) {
               return true; // Include vendors without location
+            }
             final distance = _distanceKm(lat, lng, v.latitude!, v.longitude!);
             debugPrint('Vendor ${v.name} is ${distance.round()}km away');
             return distance <= maxDistanceKm;
@@ -271,8 +281,6 @@ Future<List<Vendor>> getFilteredVendors({
     debugPrint('Error fetching vendors: $e');
     rethrow; // Propagate error to UI
   }
-
-  // This line should never be reached as all cases are handled above
 }
 
 double _distanceKm(double lat1, double lon1, double lat2, double lon2) {

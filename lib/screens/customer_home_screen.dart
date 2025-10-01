@@ -26,7 +26,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       true; // Set to true by default to show available vendors
   bool isRangeFilterEnabled =
       false; // New flag to enable/disable range filtering
-
+  bool filterHomeDeliveryOnly = false;
   String? filterCategory;
   String filterBusinessText = '';
   RangeValues filterRange = const RangeValues(
@@ -89,6 +89,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       debugPrint('==== FETCHING VENDORS ====');
       debugPrint('Filters:');
       debugPrint('- Available Only: $filterAvailableOnly');
+      debugPrint('- Home Delivery Only: $filterHomeDeliveryOnly');
       debugPrint('- Category: ${selectedCategory?.name}');
       debugPrint('- Search Text: "$filterBusinessText"');
       debugPrint(
@@ -98,6 +99,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
       final filteredVendors = await getFilteredVendors(
         available: filterAvailableOnly,
+        homeDelivery: filterHomeDeliveryOnly,
         category: selectedCategory?.name == 'Any'
             ? null
             : selectedCategory?.name,
@@ -244,6 +246,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     _fetchVendors();
                   },
                 ),
+
+                // ✅ NEW – Home Delivery Filter
+                SwitchListTile(
+                  title: const Text('Home Delivery Only'),
+                  value: filterHomeDeliveryOnly,
+                  onChanged: (val) {
+                    setState(() {
+                      filterHomeDeliveryOnly = val;
+                      pageNumber = 1;
+                    });
+                    _fetchVendors();
+                  },
+                ),
                 DropdownButtonFormField<Category>(
                   decoration: const InputDecoration(labelText: 'Category'),
                   initialValue: selectedCategory,
@@ -359,6 +374,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
                       final vendor = paginatedVendors[index];
                       final bool isAvailable = vendor["available"] == true;
+                      final bool homeDelivery = vendor["homeDelivery"] == true;
                       final String statusText = isAvailable
                           ? "Available"
                           : "Unavailable";
@@ -416,6 +432,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
+                                        if (homeDelivery) // ✅ NEW
+                                          const Text(
+                                            "🚚 Home Delivery Available",
+                                            style: TextStyle(
+                                              color: Colors.green,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -513,7 +537,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                       MaterialPageRoute(
                                         builder: (_) => VendorDetailsScreen(
                                           vendor: Vendor.fromJson(vendor),
-                                          isAdmin: false,
                                           isVendor: false,
                                           showLogout: true,
                                         ),

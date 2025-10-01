@@ -5,25 +5,57 @@ import '../services/vendor_api.dart';
 import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class VendorDetailsScreen extends StatelessWidget {
+class VendorDetailsScreen extends StatefulWidget {
   final Vendor vendor;
-  final bool isAdmin;
   final bool isVendor;
   final bool showLogout;
+  final bool fromAdminList;
   const VendorDetailsScreen({
     super.key,
     required this.vendor,
-    this.isAdmin = false,
     this.isVendor = true,
     this.showLogout = false,
+    this.fromAdminList = false,
   });
+
+  @override
+  State<VendorDetailsScreen> createState() => _VendorDetailsScreenState();
+}
+
+class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
+  bool isAdmin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAdmin();
+  }
+
+  Future<void> _checkAdmin() async {
+    final prefs = await SharedPreferences.getInstance();
+    final loggedInPhone = prefs.getString("phone") ?? "";
+    final userType = prefs.getString("userType") ?? "";
+
+    if (userType.toLowerCase() == "admin") {
+      // Admin can always edit
+      setState(() => isAdmin = true);
+    } else if (userType.toLowerCase() == "vendor" &&
+        loggedInPhone == widget.vendor.phone) {
+      // Vendor can edit their own profile
+      setState(() => isAdmin = true);
+    } else {
+      setState(() => isAdmin = false);
+    }
+  }
 
   // WhatsApp link
   void _openWhatsApp(String phone, String business) async {
-    final phone = vendor.phone.startsWith("91")
-        ? vendor.phone
-        : "91${vendor.phone}";
-    final Uri url = Uri.parse("https://wa.me/$phone?text=Hi%20$business");
+    final formattedPhone = phone.startsWith("91")
+        ? phone
+        : "91$phone"; // normalize
+    final Uri url = Uri.parse(
+      "https://wa.me/$formattedPhone?text=Hi%20$business",
+    );
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);
     } else {
@@ -33,12 +65,12 @@ class VendorDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vendor = widget.vendor;
+
     return Scaffold(
-      appBar: showLogout
+      appBar: widget.showLogout
           ? AppBar(
-              // Only show title & logout when showLogout is true
               title: const Text('Vendor Details'),
-              //leading: const SizedBox.shrink(), // hide back button
               actions: [
                 IconButton(
                   icon: const Icon(Icons.logout),
@@ -122,7 +154,7 @@ class VendorDetailsScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // WhatsApp button (for customers only)
-            if (!isAdmin && !isVendor)
+            if (!isAdmin && !widget.isVendor)
               ElevatedButton.icon(
                 onPressed: () =>
                     _openWhatsApp(vendor.phone, vendor.businessName ?? ""),
@@ -137,7 +169,7 @@ class VendorDetailsScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // Admin controls
-            if (isAdmin) _buildAdminActions(context),
+            if (isAdmin) _buildAdminActions(context, vendor),
           ],
         ),
       ),
@@ -155,7 +187,7 @@ class VendorDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAdminActions(BuildContext context) {
+  Widget _buildAdminActions(BuildContext context, Vendor vendor) {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
@@ -167,7 +199,6 @@ class VendorDetailsScreen extends StatelessWidget {
             minimumSize: const Size(double.infinity, 48),
           ),
           onPressed: () async {
-            // edit vendor (same logic as your old code)
             final nameCtrl = TextEditingController(text: vendor.name);
             final businessCtrl = TextEditingController(
               text: vendor.businessName ?? '',
@@ -220,8 +251,11 @@ class VendorDetailsScreen extends StatelessWidget {
               navigator.pop(false);
               navigator.push(
                 MaterialPageRoute(
-                  builder: (_) =>
-                      VendorDetailsScreen(vendor: updated, isAdmin: true),
+                  builder: (_) => VendorDetailsScreen(
+                    vendor: updated,
+                    isVendor: false,
+                    showLogout: true,
+                  ),
                 ),
               );
             } catch (e) {

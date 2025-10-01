@@ -94,8 +94,8 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                                         MaterialPageRoute(
                                           builder: (_) => VendorDetailsScreen(
                                             vendor: v,
-                                            isAdmin: true,
                                             showLogout: true,
+                                            fromAdminList: widget.adminView,
                                           ),
                                         ),
                                       );
@@ -161,7 +161,6 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                                     MaterialPageRoute(
                                       builder: (_) => VendorDetailsScreen(
                                         vendor: v,
-                                        isAdmin: widget.adminView,
                                         showLogout: true,
                                       ),
                                     ),
