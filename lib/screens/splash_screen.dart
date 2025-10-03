@@ -22,46 +22,66 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkLogin() async {
-    final session = await SessionHelper.getSession();
-    final phone = session["phone"];
-    final userType = session["userType"];
+    try {
+      final session = await SessionHelper.getSession();
+      final phone = session["phone"];
+      final userType = session["userType"];
 
-    // Let the Lottie animation play for a few seconds
-    await Future.delayed(const Duration(seconds: 15));
+      // Keep splash visible only ~3s
+      await Future.delayed(const Duration(seconds: 3));
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (phone != null && userType != null) {
-      if (userType == "admin") {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
-        );
-        return;
-      } else if (userType == "customer") {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => CustomerHomeScreen(phone: phone)),
-        );
-        return;
-      } else if (userType == "vendor") {
-        final vendor = await getVendorByPhone(phone);
-        if (!mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => VendorProfileScreen(vendor: vendor),
-          ),
-        );
-        return;
+      if (phone != null && userType != null) {
+        if (userType == "admin") {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
+          );
+          return;
+        } else if (userType == "customer") {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => CustomerHomeScreen(phone: phone)),
+          );
+          return;
+        } else if (userType == "vendor") {
+          try {
+            final vendor = await getVendorByPhone(
+              phone,
+            ).timeout(const Duration(seconds: 5)); // safety
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => VendorProfileScreen(vendor: vendor),
+              ),
+            );
+          } catch (e) {
+            // Vendor fetch failed → fallback to login/selection
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
+            );
+          }
+          return;
+        }
       }
-    }
 
-    // No saved session → go to selection
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
-    );
+      // No saved session → go to selection
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
+      );
+    } catch (e) {
+      // Global error → go to selection
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
+      );
+    }
   }
 
   @override

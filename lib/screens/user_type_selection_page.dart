@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'vendor_login_screen.dart'; // Import your login page
+import 'vendor_login_screen.dart';
 import '../models/user_type.dart';
 
 class UserTypeSelectionPage extends StatelessWidget {
@@ -9,74 +9,89 @@ class UserTypeSelectionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      backgroundColor: const Color(0xFFFFF9E5), // ✅ Light yellow background
       body: Column(
         children: [
-          // Top area with pattern and enlarged logo at top-left
+          // Top background with pattern
           SizedBox(
             height: 200,
             width: double.infinity,
-            child: Stack(
-              children: [
-                // Transaction pattern background
-                Positioned.fill(
-                  child: Opacity(
-                    opacity: 0.15,
-                    child: Image.asset(
-                      'assets/images/Lomoven-Cart.png',
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                // Logo at top-left
-                Positioned(
-                  top: 16,
-                  left: 16,
-                  child: Image.asset(
-                    'assets/images/logo_lomoven2.png',
-                    width: 156, // adjust as needed
-                    height: 66, // adjust as needed
-                  ),
-                ),
-              ],
+            child: Opacity(
+              opacity: 0.15,
+              child: Image.asset(
+                'assets/images/Lomoven-Cart.png',
+                fit: BoxFit.cover,
+              ),
             ),
           ),
 
-          // Remove “Admin Login” label entirely
-
-          // Selection panel
+          // White rounded container
           Expanded(
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: const BoxDecoration(
-                color: Colors.white,
+                color: Color(0xFFFFF9E5), // ✅ keep yellow background inside
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(30),
                   topRight: Radius.circular(30),
                 ),
               ),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 20),
-                  Text(
-                    'Choose Your Role',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      color: const Color(0xFF2D3748),
-                      fontWeight: FontWeight.bold,
+                  // ✅ Logo in white/yellow area
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Image.asset(
+                        'assets/images/logo_lomoven2.png',
+                        width: 140,
+                        height: 60,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    "Your market, just a message away!",
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey,
+                      fontStyle: FontStyle.italic,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Select how you want to use Lomoven',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.grey[600],
+                  const SizedBox(height: 20),
+
+                  // ✅ Title & Subtitle Centered
+                  Center(
+                    child: Column(
+                      children: [
+                        Text(
+                          'Choose Your Role',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: const Color(0xFF2D3748),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Select how you want to use Lomoven',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 40),
+
+                  // ✅ Centered Role selection cards
                   Expanded(
                     child: Column(
                       children: [
-                        _buildUserTypeCard(
+                        _buildCenteredCard(
                           context,
                           userType: UserType.customer,
                           title: 'Customer',
@@ -85,7 +100,7 @@ class UserTypeSelectionPage extends StatelessWidget {
                           color: const Color(0xFF4299E1),
                         ),
                         const SizedBox(height: 15),
-                        _buildUserTypeCard(
+                        _buildCenteredCard(
                           context,
                           userType: UserType.vendor,
                           title: 'Vendor',
@@ -94,7 +109,7 @@ class UserTypeSelectionPage extends StatelessWidget {
                           color: const Color(0xFF48BB78),
                         ),
                         const SizedBox(height: 15),
-                        _buildUserTypeCard(
+                        _buildCenteredCard(
                           context,
                           userType: UserType.admin,
                           title: 'Admin',
@@ -114,8 +129,8 @@ class UserTypeSelectionPage extends StatelessWidget {
     );
   }
 
-  // Reusable helper methods:
-  Widget _buildUserTypeCard(
+  // ✅ Centered card with fixed width
+  Widget _buildCenteredCard(
     BuildContext context, {
     required UserType userType,
     required String title,
@@ -123,64 +138,68 @@ class UserTypeSelectionPage extends StatelessWidget {
     required IconData icon,
     required Color color,
   }) {
-    return GestureDetector(
-      onTap: () => _navigateToLogin(context, userType),
-      child: Container(
-        height: 80,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: color.withOpacity(0.15), width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: color.withOpacity(0.15),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
+    return Center(
+      child: GestureDetector(
+        onTap: () => _navigateToLogin(context, userType),
+        child: Container(
+          width: 320, // ✅ fixed width for centering
+          height: 80,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: color.withOpacity(0.15), width: 2),
+            boxShadow: [
+              BoxShadow(
                 color: color.withOpacity(0.15),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(15),
-                  bottomLeft: Radius.circular(15),
-                ),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
-              child: Icon(icon, color: color, size: 35),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 15),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFF2D3748),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.15),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(15),
+                    bottomLeft: Radius.circular(15),
+                  ),
+                ),
+                child: Icon(icon, color: color, size: 35),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF2D3748),
+                            ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(right: 15),
-              child: Icon(Icons.arrow_forward_ios, size: 20),
-            ),
-          ],
+              const Padding(
+                padding: EdgeInsets.only(right: 15),
+                child: Icon(Icons.arrow_forward_ios, size: 20),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -190,8 +209,7 @@ class UserTypeSelectionPage extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            VendorLoginScreen(userType: userType), // Pass the user type
+        builder: (context) => VendorLoginScreen(userType: userType),
       ),
     );
   }

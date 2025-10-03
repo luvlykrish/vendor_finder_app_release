@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../models/vendor.dart';
 import '../services/vendor_api.dart';
+import '../helpers/whatsapp_helper.dart';
 import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,21 +45,6 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
       setState(() => isAdmin = true);
     } else {
       setState(() => isAdmin = false);
-    }
-  }
-
-  // WhatsApp link
-  void _openWhatsApp(String phone, String business) async {
-    final formattedPhone = phone.startsWith("91")
-        ? phone
-        : "91$phone"; // normalize
-    final Uri url = Uri.parse(
-      "https://wa.me/$formattedPhone?text=Hi%20$business",
-    );
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } else {
-      throw 'Could not launch $url';
     }
   }
 
@@ -156,8 +141,19 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
             // WhatsApp button (for customers only)
             if (!isAdmin && !widget.isVendor)
               ElevatedButton.icon(
-                onPressed: () =>
-                    _openWhatsApp(vendor.phone, vendor.businessName ?? ""),
+                onPressed: () async {
+                  try {
+                    await WhatsAppHelper.launchWhatsApp(
+                      context,
+                      vendor.phone,
+                      vendor.businessName ?? vendor.name,
+                    );
+                  } catch (e) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Failed to open WhatsApp: $e')),
+                    );
+                  }
+                },
                 icon: const Icon(Icons.chat),
                 label: const Text("Chat on WhatsApp"),
                 style: ElevatedButton.styleFrom(
@@ -165,7 +161,6 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
                   minimumSize: const Size(double.infinity, 48),
                 ),
               ),
-
             const SizedBox(height: 20),
 
             // Admin controls

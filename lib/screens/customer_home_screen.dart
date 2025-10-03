@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import '../services/vendor_api.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'vendor_details_screen.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
+import '../helpers/whatsapp_helper.dart';
 import 'user_type_selection_page.dart';
+import '../models/order.dart';
+import '../services/order_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   LatLng? customerLocation;
   List<dynamic> vendors = [];
   bool isLoading = true;
+  final orderId = OrderService.generateOrderId();
   bool filterAvailableOnly =
       true; // Set to true by default to show available vendors
   bool isRangeFilterEnabled =
@@ -137,27 +140,80 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
-  Future<void> _launchWhatsApp(String phone, String businessName) async {
-    final normalized = phone.startsWith('91') || phone.startsWith('+91')
-        ? phone.replaceAll('+', '')
-        : '91$phone';
-    final url = Uri.parse("https://wa.me/$normalized?text=Hi%20$businessName");
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } else {
-      debugPrint('Could not launch WhatsApp');
-    }
-  }
+  Future<void> handleOrderNow(
+    BuildContext context,
+    Map<String, dynamic> vendor,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final vendorPhone = vendor["phone"] ?? "";
+    final customerPhone = prefs.getString('phone') ?? "";
 
-  Future<void> _launchCatalog(String phone) async {
-    final normalized = phone.startsWith('91') || phone.startsWith('+91')
-        ? phone.replaceAll('+', '')
-        : '91$phone';
-    final uri = Uri.parse("https://wa.me/c/$normalized");
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      debugPrint('Could not open catalog');
+    if (customerPhone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please login first to place an order")),
+      );
+      return;
+    }
+
+    // 1. Generate order ref (not saved yet)
+    final order = Order(
+      id: orderId, // depending on schema
+      customerPhone: customerPhone,
+      vendorPhone: vendorPhone,
+      createdAt: DateTime.now(),
+      status: "pending",
+    );
+
+    // 2. Show confirmation dialog
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text("Confirm Order"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("Vendor: ${vendor["businessName"] ?? vendor["name"] ?? ""}"),
+            Text("Vendor Phone: $vendorPhone"),
+            const SizedBox(height: 8),
+            Text(
+              "Order Ref: #$orderId",
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text("Cancel"),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text("Confirm"),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      // 3. Save order
+      final savedOrder = await OrderService.createOrder(order);
+
+      // 4. Open WhatsApp chat
+      await WhatsAppHelper.launchOrderChat(
+        context,
+        phone: vendor["phone"] ?? "",
+        vendorName: vendor["businessName"] ?? vendor["name"] ?? "",
+        orderId: savedOrder.id ?? "",
+        customerName: prefs.getString('name') ?? "",
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Failed to create order: $e")));
     }
   }
 
@@ -235,30 +291,83 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SwitchListTile(
-                  title: const Text('Available Only'),
-                  value: filterAvailableOnly,
-                  onChanged: (val) {
-                    setState(() {
-                      filterAvailableOnly = val;
-                      pageNumber = 1;
-                    });
-                    _fetchVendors();
-                  },
+                // ✅ Card with Available and Home Delivery switches
+                Card(
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // Available Only
+                        Flexible(
+                          child: Row(
+                            children: [
+                              Switch(
+                                value: filterAvailableOnly,
+                                onChanged: (val) {
+                                  setState(() {
+                                    filterAvailableOnly = val;
+                                    pageNumber = 1;
+                                  });
+                                  _fetchVendors();
+                                },
+                                materialTapTargetSize: MaterialTapTargetSize
+                                    .shrinkWrap, // smaller switch
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Available',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // Home Delivery Only
+                        Flexible(
+                          child: Row(
+                            children: [
+                              Switch(
+                                value: filterHomeDeliveryOnly,
+                                onChanged: (val) {
+                                  setState(() {
+                                    filterHomeDeliveryOnly = val;
+                                    pageNumber = 1;
+                                  });
+                                  _fetchVendors();
+                                },
+                                materialTapTargetSize: MaterialTapTargetSize
+                                    .shrinkWrap, // smaller switch
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Home Delivery',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
 
-                // ✅ NEW – Home Delivery Filter
-                SwitchListTile(
-                  title: const Text('Home Delivery Only'),
-                  value: filterHomeDeliveryOnly,
-                  onChanged: (val) {
-                    setState(() {
-                      filterHomeDeliveryOnly = val;
-                      pageNumber = 1;
-                    });
-                    _fetchVendors();
-                  },
-                ),
+                const SizedBox(height: 12),
+
+                // Category dropdown
                 DropdownButtonFormField<Category>(
                   decoration: const InputDecoration(labelText: 'Category'),
                   initialValue: selectedCategory,
@@ -278,6 +387,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     _fetchVendors();
                   },
                 ),
+
+                // Search Business
                 TextField(
                   decoration: const InputDecoration(
                     labelText: 'Search Business',
@@ -290,11 +401,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     _fetchVendors();
                   },
                 ),
+
+                // Range filter
                 Row(
                   children: [
                     Expanded(
                       child: CheckboxListTile(
-                        title: const Text('Enable Range Filter'),
+                        title: const Text('Enable Map Range Filter'),
                         value: isRangeFilterEnabled,
                         onChanged: (bool? value) {
                           setState(() {
@@ -331,7 +444,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                   double start = values.start;
                                   double end = values.end;
 
-                                  // Ensure values are within bounds
                                   start = start.clamp(0.0, 50.0);
                                   end = end.clamp(start, 50.0);
 
@@ -462,15 +574,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                         ),
                                       ),
                                       icon: const Icon(Icons.chat),
-                                      label: const Text("WhatsApp"),
-                                      onPressed: () {
-                                        _launchWhatsApp(
-                                          vendor["phone"] ?? "",
-                                          vendor["businessName"] ??
-                                              vendor["name"] ??
-                                              "",
-                                        );
-                                      },
+                                      label: const Text("Order Now"),
+                                      onPressed: () =>
+                                          handleOrderNow(context, vendor),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
@@ -487,18 +593,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                       ),
                                       icon: const Icon(Icons.menu_book),
                                       label: const Text("Menu"),
-                                      onPressed: () {
-                                        final catalogUrl =
-                                            vendor["phone"] ?? "";
-                                        if (catalogUrl.isNotEmpty) {
-                                          _launchCatalog(catalogUrl);
-                                        } else {
+                                      onPressed: () async {
+                                        try {
+                                          await WhatsAppHelper.launchCatalog(
+                                            context,
+                                            vendor["phone"] ?? "",
+                                            vendor["businessName"] ??
+                                                vendor["name"] ??
+                                                "",
+                                          );
+                                        } catch (e) {
                                           ScaffoldMessenger.of(
                                             context,
                                           ).showSnackBar(
-                                            const SnackBar(
+                                            SnackBar(
                                               content: Text(
-                                                "No menu/catalog available",
+                                                'Failed to open WhatsApp: $e',
                                               ),
                                             ),
                                           );

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../helpers/whatsapp_helper.dart';
 import '../models/vendor.dart';
 import 'vendor_details_screen.dart';
 import '../services/vendor_api.dart';
@@ -45,56 +45,6 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
   void dispose() {
     _tabController.dispose();
     super.dispose();
-  }
-
-  /// Build a whatsapp URL (wa.me) from the vendor phone and a friendly message.
-  /// This normalizes the phone number to digits only and prefixes '91' if it looks like a 10-digit local Indian number.
-  Future<void> _openWhatsAppCatalogue() async {
-    final rawPhone = _vendor.phone;
-    final digitsOnly = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
-
-    if (digitsOnly.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vendor phone number is not available')),
-      );
-      return;
-    }
-
-    String fullPhone = digitsOnly;
-    // If it looks like a 10-digit local Indian number, add the '91' country code.
-    if (digitsOnly.length == 10) {
-      fullPhone = '91$digitsOnly';
-    } else if (digitsOnly.length == 11 && digitsOnly.startsWith('0')) {
-      // 0XXXXXXXXXX -> remove leading 0 and prefix 91
-      fullPhone = '91${digitsOnly.substring(1)}';
-    }
-    // If it already starts with country code (e.g., 91...), leave as-is.
-
-    final business = _vendor.businessName?.trim().isNotEmpty == true
-        ? _vendor.businessName!
-        : _vendor.name;
-
-    final message =
-        'Hi ${business.isNotEmpty ? business : ''}, I would like to see your catalogue';
-    final encoded = Uri.encodeComponent(message);
-
-    final uri = Uri.parse('https://wa.me/c/$fullPhone?text=$encoded');
-
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('WhatsApp is not available on this device'),
-          ),
-        );
-      }
-    } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not open WhatsApp: $e')));
-    }
   }
 
   @override
@@ -388,10 +338,37 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                   ),
 
                   const SizedBox(height: 12),
-                  ListTile(
-                    title: const Text('Menu'),
-                    trailing: const Icon(Icons.arrow_forward_ios),
-                    onTap: _openWhatsAppCatalogue,
+                  // ✅ Menu in card layout
+                  GestureDetector(
+                    onTap: () async {
+                      try {
+                        await WhatsAppHelper.launchWhatsApp(
+                          context,
+                          _vendor.phone,
+                          _vendor.businessName ?? _vendor.name,
+                        );
+                      } catch (e) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Failed to open WhatsApp: $e'),
+                          ),
+                        );
+                      }
+                    },
+                    child: Card(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      elevation: 3,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.menu_book,
+                          color: Colors.green,
+                        ),
+                        title: const Text("Menu / Catalogue"),
+                        trailing: const Icon(Icons.arrow_forward_ios, size: 18),
+                      ),
+                    ),
                   ),
                 ],
               ),

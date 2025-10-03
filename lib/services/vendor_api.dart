@@ -104,6 +104,7 @@ Future<Vendor> registerVendor(Vendor v) async {
   }
 
   final parsed = await _parseJson(res.body);
+
   if (parsed is Map<String, dynamic>) {
     return Vendor.fromJson({...v.toJson(), ...parsed});
   }

@@ -7,6 +7,7 @@ import '../services/vendor_api.dart';
 import 'map_picker_screen.dart';
 import 'vendor_profile_screen.dart';
 import '../helpers/otp_helper.dart'; // <-- Msg91 helper
+import 'package:shared_preferences/shared_preferences.dart';
 
 class VendorRegistrationScreen extends StatefulWidget {
   final String phone;
@@ -213,6 +214,7 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
 
     try {
       final created = await registerVendor(vendor);
+      await _saveSession(widget.phone, "vendor", _nameController.text.trim());
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => VendorProfileScreen(vendor: created)),
@@ -230,6 +232,13 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
       MaterialPageRoute(builder: (_) => MapPickerScreen()),
     );
     if (picked != null) setState(() => _pickedLocation = picked);
+  }
+
+  Future<void> _saveSession(String phone, String type, String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("phone", phone);
+    await prefs.setString("userType", type);
+    await prefs.setBool("name", true);
   }
 
   @override

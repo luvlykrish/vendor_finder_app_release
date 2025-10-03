@@ -225,6 +225,7 @@ class _CustomerRegistrationScreenState
 
     try {
       await registerVendor(customer);
+      await _saveSession(widget.phone, "customer", _nameController.text.trim());
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
@@ -243,6 +244,13 @@ class _CustomerRegistrationScreenState
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _saveSession(String phone, String type, String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("phone", phone);
+    await prefs.setString("userType", type);
+    await prefs.setBool("name", true);
   }
 
   @override

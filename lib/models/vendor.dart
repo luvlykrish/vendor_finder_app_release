@@ -81,4 +81,6 @@ class Vendor {
       homeDelivery: homeDelivery ?? this.homeDelivery,
     );
   }
+
+  void operator [](String other) {}
 }

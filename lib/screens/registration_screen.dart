@@ -224,7 +224,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<Category>(
                   decoration: const InputDecoration(labelText: 'Category'),
-                  value: _selectedCategory,
+                  initialValue: _selectedCategory,
                   items: _categories
                       .map(
                         (cat) => DropdownMenuItem<Category>(
