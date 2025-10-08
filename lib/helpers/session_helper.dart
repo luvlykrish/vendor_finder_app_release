@@ -11,6 +11,16 @@ class SessionHelper {
     };
   }
 
+  static Future<bool> isLoggedIn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.containsKey('id') && prefs.getString('id')!.isNotEmpty;
+  }
+
+  static Future<String?> getUserType() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('userType');
+  }
+
   static Future<void> saveSession(
     String id,
     String phone,
@@ -27,5 +37,28 @@ class SessionHelper {
   static Future<void> clearSession() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+  }
+
+  static Future<void> saveUserDetails(Map<String, dynamic> userDetails) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setString('id', userDetails['id'] ?? '');
+    await prefs.setString('name', userDetails['name'] ?? '');
+    await prefs.setString('phone', userDetails['phone'] ?? '');
+    await prefs.setString(
+      'userType',
+      userDetails['userType'] ?? 'customer',
+    ); // "vendor" or "customer"
+    // Add any other details you want to save
+  }
+
+  static Future<Map<String, String>> getUserDetails() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'id': prefs.getString('id') ?? '',
+      'name': prefs.getString('name') ?? '',
+      'phone': prefs.getString('phone') ?? '',
+      'userType': prefs.getString('userType') ?? 'customer',
+    };
   }
 }

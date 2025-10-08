@@ -32,9 +32,9 @@ dependencies:
     sdk: flutter
   http: ^1.2.1
   rename: ^3.0.2
-  google_maps_flutter: ^2.9.0
   geolocator: ^14.0.2
   geocoding: ^4.0.0
+  google_fonts: ^6.3.1
   lottie: ^2.7.0
   # flutter_map and latlong2 removed — using Google Maps + manual fallback for emulator
   flutter_map: ^8.2.1
@@ -47,9 +47,10 @@ dependencies:
   firebase_auth: ^6.0.2
   cloud_firestore: ^6.0.1
   firebase_core: ^4.1.0
-  google_fonts: ^6.3.1
   rename_app: ^1.6.5
   sendotp_flutter_sdk: ^0.0.1
+  animated_text_kit: ^4.2.2
+  permission_handler: ^12.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -71,6 +72,12 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Regular.ttf
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 700
   assets:
     - assets/images/logo_lomoven.png
     - assets/images/transaction_pattern.jpg

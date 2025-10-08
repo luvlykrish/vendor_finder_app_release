@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:lomoven/helpers/session_helper.dart';
 import '../helpers/whatsapp_helper.dart';
+import '../helpers/util_helper.dart';
 import '../models/vendor.dart';
-import 'vendor_details_screen.dart';
 import '../services/vendor_api.dart';
-import 'map_picker_screen.dart';
 import 'user_type_selection_page.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'vendor_details_screen.dart';
+import 'dart:async';
 
 class VendorProfileScreen extends StatefulWidget {
   final Vendor vendor;
@@ -19,36 +19,202 @@ class VendorProfileScreen extends StatefulWidget {
 class _VendorProfileScreenState extends State<VendorProfileScreen>
     with SingleTickerProviderStateMixin {
   late Vendor _vendor;
-  bool _available = true;
   bool _checkedIn = false;
+  bool _available = true;
   bool _availabilityUpdating = false;
   bool _homeDelivery = false;
   bool _homeDeliveryUpdating = false;
   final TextEditingController _locController = TextEditingController();
   late TabController _tabController;
+  Timer? _liveLocationTimer;
+  bool _initializing = true;
+  bool _isCheckingIn = false;
   @override
   void initState() {
     super.initState();
     _vendor = widget.vendor;
-    _available = _vendor.available ?? true;
+    _checkedIn = _vendor.checkedIn ?? false;
+    _available = _vendor.available ?? false;
     _homeDelivery = _vendor.homeDelivery ?? false;
+
     if (_vendor.latitude != null && _vendor.longitude != null) {
       _locController.text = '${_vendor.latitude}, ${_vendor.longitude}';
     }
+
     _tabController = TabController(length: 2, vsync: this)
-      ..addListener(() {
-        setState(() {}); // Rebuild to update tab colors
-      });
+      ..addListener(() => setState(() {}));
+
+    _initializeVendorLocation();
+  }
+
+  Future<void> _initializeVendorLocation() async {
+    if (_checkedIn && (_vendor.latitude == null || _vendor.longitude == null)) {
+      final pos = await UtilHelper.getCurrentLocation(context);
+      if (pos != null) {
+        setState(() {
+          _locController.text = "${pos.latitude}, ${pos.longitude}";
+        });
+        await updateVendor(_vendor.id ?? '', {
+          'latitude': pos.latitude,
+          'longitude': pos.longitude,
+        });
+      }
+    } else if (_vendor.latitude != null && _vendor.longitude != null) {
+      _locController.text = "${_vendor.latitude}, ${_vendor.longitude}";
+    }
+    setState(() => _initializing = false);
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _liveLocationTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _toggleAvailability(bool value) async {
+    debugPrint("Toggling availability to $value"); // Add this line
+    if (!_checkedIn) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text("Check-in Required"),
+          content: const Text("Please check-in first to be available."),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("OK"),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    setState(() => _availabilityUpdating = true);
+    try {
+      final updated = await updateVendor(_vendor.id ?? '', {
+        'available': value,
+      });
+      if (!mounted) return;
+      setState(() {
+        _vendor = updated;
+        _available = updated.available ?? value;
+      });
+    } finally {
+      if (mounted) setState(() => _availabilityUpdating = false);
+    }
+  }
+
+  void startLiveLocationUpdates() {
+    stopLiveLocationUpdates(); // prevent duplicates
+    _liveLocationTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
+      if (!_checkedIn) return;
+
+      final pos = await UtilHelper.getCurrentLocation(context);
+      if (pos == null) return;
+
+      // Update backend silently
+      await updateVendor(_vendor.id ?? '', {
+        'latitude': pos.latitude,
+        'longitude': pos.longitude,
+      });
+
+      if (mounted) {
+        setState(() {
+          _locController.text = "${pos.latitude}, ${pos.longitude}";
+        });
+      }
+    });
+  }
+
+  void stopLiveLocationUpdates() {
+    _liveLocationTimer?.cancel();
+    _liveLocationTimer = null;
+  }
+
+  Future<void> _toggleHomeDelivery(bool value) async {
+    setState(() => _homeDeliveryUpdating = true);
+    try {
+      final updated = await updateVendor(_vendor.id ?? '', {
+        'homeDelivery': value,
+      });
+      if (!mounted) return;
+      setState(() {
+        _vendor = updated;
+        _homeDelivery = updated.homeDelivery ?? value;
+      });
+    } finally {
+      if (mounted) setState(() => _homeDeliveryUpdating = false);
+    }
+  }
+
+  Future<void> _checkIn() async {
+    setState(() => _isCheckingIn = true);
+
+    try {
+      final pos = await UtilHelper.getCurrentLocation(context);
+      if (pos == null) {
+        setState(() => _isCheckingIn = false);
+        return;
+      }
+
+      setState(() {
+        _checkedIn = true;
+        _available = true;
+        _locController.text = "${pos.latitude}, ${pos.longitude}";
+      });
+
+      final updated = await updateVendor(_vendor.id ?? '', {
+        'latitude': pos.latitude,
+        'longitude': pos.longitude,
+        'available': true,
+        'checkedIn': true,
+      });
+
+      if (!mounted) return;
+      setState(() => _vendor = updated);
+
+      // Start live location updates
+      startLiveLocationUpdates();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Check-in successful! Live location started."),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Failed to check-in: $e")));
+    } finally {
+      if (mounted) setState(() => _isCheckingIn = false);
+    }
+  }
+
+  Future<void> _checkOut() async {
+    setState(() {
+      _checkedIn = false;
+      _available = false;
+      _locController.clear();
+    });
+
+    stopLiveLocationUpdates(); // ✅ stop refreshing when checked out
+
+    final updated = await updateVendor(_vendor.id ?? '', {
+      'latitude': null,
+      'longitude': null,
+      'available': false,
+      'checkedIn': false,
+    });
+    if (!mounted) return;
+    setState(() => _vendor = updated);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_initializing) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -59,8 +225,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
             IconButton(
               icon: const Icon(Icons.logout),
               onPressed: () async {
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.clear();
+                SessionHelper.clearSession();
                 if (!mounted) return;
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(
@@ -84,20 +249,20 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
         ),
         body: TabBarView(
           children: [
-            // Map tab: allow updating location
+            // Map / Check-in Tab
             SingleChildScrollView(
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 8),
-                  CircleAvatar(
+                  const CircleAvatar(
                     radius: 48,
-                    child: const Icon(Icons.person, size: 48),
+                    child: Icon(Icons.person, size: 48),
                   ),
                   const SizedBox(height: 12),
 
-                  // ✅ Combined Available + Home Delivery card row
+                  // Available + Home Delivery card
                   Card(
                     elevation: 2,
                     shape: RoundedRectangleBorder(
@@ -112,59 +277,14 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Available toggle
+                          // Availability toggle
                           Row(
                             children: [
                               Switch(
                                 value: _available,
                                 onChanged: _availabilityUpdating
                                     ? null
-                                    : (v) async {
-                                        final messenger = ScaffoldMessenger.of(
-                                          context,
-                                        );
-                                        if (_vendor.id == null) {
-                                          messenger.showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Vendor id missing',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                        if (mounted) {
-                                          setState(
-                                            () => _availabilityUpdating = true,
-                                          );
-                                        }
-                                        try {
-                                          final updated = await updateVendor(
-                                            _vendor.id!,
-                                            {'available': v},
-                                          );
-                                          if (!mounted) return;
-                                          setState(() {
-                                            _vendor = updated;
-                                            _available = updated.available ?? v;
-                                          });
-                                        } catch (e) {
-                                          messenger.showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Update failed: $e',
-                                              ),
-                                            ),
-                                          );
-                                        } finally {
-                                          if (mounted) {
-                                            setState(
-                                              () =>
-                                                  _availabilityUpdating = false,
-                                            );
-                                          }
-                                        }
-                                      },
+                                    : _toggleAvailability,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -174,6 +294,17 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                                   color: _available ? Colors.green : Colors.red,
                                 ),
                               ),
+                              if (_availabilityUpdating)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 8.0),
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
 
@@ -184,53 +315,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                                 value: _homeDelivery,
                                 onChanged: _homeDeliveryUpdating
                                     ? null
-                                    : (v) async {
-                                        final messenger = ScaffoldMessenger.of(
-                                          context,
-                                        );
-                                        if (_vendor.id == null) {
-                                          messenger.showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Vendor id missing',
-                                              ),
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                        if (mounted) {
-                                          setState(
-                                            () => _homeDeliveryUpdating = true,
-                                          );
-                                        }
-                                        try {
-                                          final updated = await updateVendor(
-                                            _vendor.id!,
-                                            {'homeDelivery': v},
-                                          );
-                                          if (!mounted) return;
-                                          setState(() {
-                                            _vendor = updated;
-                                            _homeDelivery =
-                                                updated.homeDelivery ?? v;
-                                          });
-                                        } catch (e) {
-                                          messenger.showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Update failed: $e',
-                                              ),
-                                            ),
-                                          );
-                                        } finally {
-                                          if (mounted) {
-                                            setState(
-                                              () =>
-                                                  _homeDeliveryUpdating = false,
-                                            );
-                                          }
-                                        }
-                                      },
+                                    : _toggleHomeDelivery,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -250,7 +335,8 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                   ),
 
                   const SizedBox(height: 16),
-                  // Set Status card
+
+                  // Check-in / Check-out Card
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12.0),
@@ -272,11 +358,10 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                           const SizedBox(height: 8),
                           TextField(
                             controller: _locController,
-                            decoration: InputDecoration(
-                              hintText: _vendor.latitude != null
-                                  ? '${_vendor.latitude}, ${_vendor.longitude}'
-                                  : 'Current Location',
-                              border: const OutlineInputBorder(),
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              hintText: 'Current Location',
+                              border: OutlineInputBorder(),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -284,49 +369,25 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                             children: [
                               Expanded(
                                 child: ElevatedButton(
-                                  onPressed: _checkedIn
+                                  onPressed: (_checkedIn || _isCheckingIn)
                                       ? null
-                                      : () async {
-                                          final picked =
-                                              await Navigator.push<LatLng?>(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      const MapPickerScreen(),
-                                                ),
-                                              );
-                                          if (picked == null) return;
-                                          setState(() => _checkedIn = true);
-                                          final updated = await updateVendor(
-                                            _vendor.id ?? '',
-                                            {
-                                              'latitude': picked.latitude,
-                                              'longitude': picked.longitude,
-                                              'available': true,
-                                            },
-                                          );
-                                          if (!mounted) return;
-                                          setState(() => _vendor = updated);
-                                        },
-                                  child: const Text('Check-in'),
+                                      : _checkIn,
+                                  child: _isCheckingIn
+                                      ? const SizedBox(
+                                          height: 20,
+                                          width: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Text('Check-in'),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: OutlinedButton(
-                                  onPressed: !_checkedIn
-                                      ? null
-                                      : () async {
-                                          setState(() => _checkedIn = false);
-                                          await updateVendor(_vendor.id ?? '', {
-                                            'available': false,
-                                          });
-                                          setState(
-                                            () => _vendor = _vendor.copyWith(
-                                              available: false,
-                                            ),
-                                          );
-                                        },
+                                  onPressed: !_checkedIn ? null : _checkOut,
                                   child: const Text('Check-out'),
                                 ),
                               ),
@@ -338,21 +399,51 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                   ),
 
                   const SizedBox(height: 12),
-                  // ✅ Menu in card layout
+
+                  // Menu / Catalogue
                   GestureDetector(
                     onTap: () async {
-                      try {
-                        await WhatsAppHelper.launchWhatsApp(
-                          context,
-                          _vendor.phone,
-                          _vendor.businessName ?? _vendor.name,
-                        );
-                      } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Failed to open WhatsApp: $e'),
+                      final shouldProceed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
                           ),
-                        );
+                          title: const Text(
+                            "Maintain Your Menu on WhatsApp",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          content: const Text(
+                            "You’ll be redirected to your WhatsApp business catalog.\n\n"
+                            "Make sure to keep your menu updated there for customers to view your latest offerings.",
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text("Cancel"),
+                            ),
+                            ElevatedButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text("Open WhatsApp"),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (shouldProceed == true) {
+                        try {
+                          await WhatsAppHelper.launchWhatsApp(
+                            context,
+                            _vendor.phone,
+                            _vendor.businessName ?? _vendor.name,
+                          );
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Failed to open WhatsApp: $e'),
+                            ),
+                          );
+                        }
                       }
                     },
                     child: Card(
@@ -360,13 +451,10 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                         borderRadius: BorderRadius.circular(15),
                       ),
                       elevation: 3,
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.menu_book,
-                          color: Colors.green,
-                        ),
-                        title: const Text("Menu / Catalogue"),
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 18),
+                      child: const ListTile(
+                        leading: Icon(Icons.menu_book, color: Colors.green),
+                        title: Text("Menu / Catalogue"),
+                        trailing: Icon(Icons.arrow_forward_ios, size: 18),
                       ),
                     ),
                   ),
@@ -374,7 +462,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
               ),
             ),
 
-            // Profile tab: vendor details
+            // Profile Tab
             VendorDetailsScreen(vendor: _vendor),
           ],
         ),

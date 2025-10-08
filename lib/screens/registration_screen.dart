@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
 import '../services/vendor_api.dart';
@@ -30,11 +29,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       .where((c) => c.id != null) // Exclude 'Any' option
       .toList();
 
-  LatLng? _pickedLocation;
   bool _isLoading = false;
   bool _agreed = false;
   bool _otpSent = false;
-
+  double? _latitude;
+  double? _longitude;
   // 🔑 NEW: user type selector
   String _selectedUserType = 'customer';
 
@@ -53,7 +52,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate() || _pickedLocation == null) {
+    if (!_formKey.currentState!.validate() ||
+        _latitude == null ||
+        _longitude == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please fill all fields and pick location'),
@@ -75,8 +76,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ? _selectedCategory?.id ?? "other"
           : "N/A",
       phone: _phoneController.text.trim(),
-      latitude: _pickedLocation!.latitude,
-      longitude: _pickedLocation!.longitude,
+      latitude: _latitude!,
+      longitude: _longitude!,
       available: true,
       vendorType: _selectedUserType, // ✅ store vendorType
     );
@@ -99,7 +100,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       _businessController.clear();
       _phoneController.clear();
       setState(() {
-        _pickedLocation = null;
+        _longitude = null;
+        _latitude = null;
         _selectedCategory = null;
       });
     } catch (e) {
@@ -112,11 +114,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   Future<void> _pickLocation() async {
-    final picked = await Navigator.push<LatLng?>(
+    final Map<String, double>? result = await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => MapPickerScreen()),
+      MaterialPageRoute(builder: (_) => const MapPickerScreen()),
     );
-    if (picked != null) setState(() => _pickedLocation = picked);
+
+    if (result != null) {
+      setState(() {
+        _latitude = result["latitude"];
+        _longitude = result["longitude"];
+      });
+    }
   }
 
   @override
@@ -247,9 +255,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               ElevatedButton(
                 onPressed: _isLoading ? null : _pickLocation,
                 child: Text(
-                  _pickedLocation == null
+                  (_latitude == null || _longitude == null)
                       ? 'Pick Location'
-                      : 'Location: ${_pickedLocation!.latitude}, ${_pickedLocation!.longitude}',
+                      : 'Location: $_latitude, $_longitude',
                 ),
               ),
               const SizedBox(height: 12),

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
 import '../services/vendor_api.dart';
@@ -26,10 +25,11 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
   TextEditingController? _categoryFieldController;
   final _otpController = TextEditingController();
   bool _homeDelivery = false;
-  LatLng? _pickedLocation;
 
   bool _isLoading = false;
   bool _agreed = false;
+  double? _latitude;
+  double? _longitude;
 
   // ---- OTP state ----
   bool _otpSent = false;
@@ -188,7 +188,9 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
       return;
     }
 
-    if (!_formKey.currentState!.validate() || _pickedLocation == null) {
+    if (!_formKey.currentState!.validate() ||
+        _latitude == null ||
+        _longitude == null) {
       _showError('Please fill all fields and pick location');
       return;
     }
@@ -205,8 +207,8 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
       businessName: _businessController.text.trim(),
       category: categoryText.trim(),
       phone: widget.phone,
-      latitude: _pickedLocation!.latitude,
-      longitude: _pickedLocation!.longitude,
+      latitude: _latitude,
+      longitude: _longitude,
       available: true,
       vendorType: 'vendor',
       homeDelivery: _homeDelivery,
@@ -227,11 +229,17 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
   }
 
   Future<void> _pickLocation() async {
-    final picked = await Navigator.push<LatLng?>(
+    final Map<String, double>? result = await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => MapPickerScreen()),
+      MaterialPageRoute(builder: (_) => const MapPickerScreen()),
     );
-    if (picked != null) setState(() => _pickedLocation = picked);
+
+    if (result != null) {
+      setState(() {
+        _latitude = result["latitude"];
+        _longitude = result["longitude"];
+      });
+    }
   }
 
   Future<void> _saveSession(String phone, String type, String name) async {
@@ -370,9 +378,9 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
               ElevatedButton(
                 onPressed: _isLoading ? null : _pickLocation,
                 child: Text(
-                  _pickedLocation == null
+                  (_latitude == null || _longitude == null)
                       ? 'Pick Location'
-                      : 'Location: ${_pickedLocation!.latitude}, ${_pickedLocation!.longitude}',
+                      : 'Location: $_latitude, $_longitude',
                 ),
               ),
               const SizedBox(height: 12),

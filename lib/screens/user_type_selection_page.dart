@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'vendor_login_screen.dart';
 import '../models/user_type.dart';
+import 'package:animated_text_kit/animated_text_kit.dart';
 
 class UserTypeSelectionPage extends StatelessWidget {
   const UserTypeSelectionPage({super.key});
@@ -52,13 +53,19 @@ class UserTypeSelectionPage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    "Your market, just a message away!",
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey,
-                      fontStyle: FontStyle.italic,
-                    ),
+                  AnimatedTextKit(
+                    animatedTexts: [
+                      TypewriterAnimatedText(
+                        'Your market, just a message away!',
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.normal,
+                        ),
+                        speed: const Duration(milliseconds: 80),
+                      ),
+                    ],
+                    totalRepeatCount: 1,
+                    pause: const Duration(milliseconds: 500),
                   ),
                   const SizedBox(height: 20),
 

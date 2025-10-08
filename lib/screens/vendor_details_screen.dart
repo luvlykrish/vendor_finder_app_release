@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lomoven/helpers/session_helper.dart';
 import '../models/vendor.dart';
 import '../services/vendor_api.dart';
 import '../helpers/whatsapp_helper.dart';
@@ -60,8 +61,7 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
                 IconButton(
                   icon: const Icon(Icons.logout),
                   onPressed: () async {
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.clear();
+                    SessionHelper.clearSession();
                     if (!context.mounted) return;
                     Navigator.of(context).pushAndRemoveUntil(
                       MaterialPageRoute(

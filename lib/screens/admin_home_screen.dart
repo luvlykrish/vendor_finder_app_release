@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lomoven/helpers/session_helper.dart';
 import 'registration_screen.dart';
 import 'vendors_list_screen.dart';
 import 'user_type_selection_page.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class AdminHomeScreen extends StatelessWidget {
   const AdminHomeScreen({super.key});
@@ -16,8 +16,7 @@ class AdminHomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.clear();
+              SessionHelper.clearSession();
 
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(

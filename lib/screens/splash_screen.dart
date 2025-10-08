@@ -33,47 +33,62 @@ class _SplashScreenState extends State<SplashScreen> {
       if (!mounted) return;
 
       if (phone != null && userType != null) {
-        if (userType == "admin") {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
-          );
-          return;
-        } else if (userType == "customer") {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => CustomerHomeScreen(phone: phone)),
-          );
-          return;
-        } else if (userType == "vendor") {
-          try {
-            final vendor = await getVendorByPhone(
-              phone,
-            ).timeout(const Duration(seconds: 5)); // safety
-            if (!mounted) return;
+        switch (userType) {
+          case "admin":
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
+            );
+            return;
+
+          case "customer":
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (_) => VendorProfileScreen(vendor: vendor),
+                builder: (_) => CustomerHomeScreen(phone: phone),
               ),
             );
-          } catch (e) {
-            // Vendor fetch failed → fallback to login/selection
-            if (!mounted) return;
+            return;
+
+          case "vendor":
+            try {
+              final vendor = await getVendorByPhone(
+                phone,
+              ).timeout(const Duration(seconds: 5)); // safety timeout
+              if (!mounted) return;
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => VendorProfileScreen(vendor: vendor),
+                ),
+              );
+            } catch (e) {
+              // Vendor fetch failed → fallback to login/selection
+              if (!mounted) return;
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const UserTypeSelectionPage(),
+                ),
+              );
+            }
+            return;
+
+          default:
+            // Unknown userType → fallback
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
             );
-          }
-          return;
+            return;
         }
+      } else {
+        // No session → go to selection
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
+        );
       }
-
-      // No saved session → go to selection
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
-      );
     } catch (e) {
       // Global error → go to selection
       if (!mounted) return;

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/vendor.dart';
+import '../helpers/session_helper.dart';
 
 // Change this to your PC LAN IP when testing on a physical device
 // const String backendBase = 'http://10.0.2.2:8080';
@@ -61,6 +62,7 @@ Future<Vendor> getVendorByPhone(String phone) async {
 
   // Case 1: API returns a single vendor object
   if (body is Map<String, dynamic>) {
+    await SessionHelper.saveUserDetails(body);
     return Vendor.fromJson(body);
   }
 
@@ -106,6 +108,7 @@ Future<Vendor> registerVendor(Vendor v) async {
   final parsed = await _parseJson(res.body);
 
   if (parsed is Map<String, dynamic>) {
+    await SessionHelper.saveUserDetails(parsed);
     return Vendor.fromJson({...v.toJson(), ...parsed});
   }
 
@@ -129,6 +132,7 @@ Future<Vendor> updateVendor(String id, Map<String, dynamic> patch) async {
 
   final parsed = await _parseJson(res.body);
   if (parsed is Map<String, dynamic>) {
+    await SessionHelper.saveUserDetails(parsed);
     return Vendor.fromJson(parsed);
   }
 

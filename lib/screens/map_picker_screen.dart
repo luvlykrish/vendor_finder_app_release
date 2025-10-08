@@ -1,12 +1,9 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'dart:io';
-
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
-// using Google Maps
 
 class MapPickerScreen extends StatefulWidget {
   const MapPickerScreen({super.key});
@@ -15,175 +12,72 @@ class MapPickerScreen extends StatefulWidget {
   State<MapPickerScreen> createState() => _MapPickerScreenState();
 }
 
-class _MapPickerScreenState extends State<MapPickerScreen> {
-  GoogleMapController? _mapController;
-  LatLng? _picked; // keep using LatLng for returned value
-  // default start position so the map appears immediately on emulator
-  LatLng _startPos = const LatLng(20.5937, 78.9629);
+class _MapPickerScreenState extends State<MapPickerScreen>
+    with SingleTickerProviderStateMixin {
+  double? _latitude;
+  double? _longitude;
+  bool _isLoading = false;
 
   final TextEditingController _latController = TextEditingController();
   final TextEditingController _lngController = TextEditingController();
 
+  void _setLoading(bool value) => setState(() => _isLoading = value);
+
   @override
-  void initState() {
-    super.initState();
-    _initLocation();
+  void dispose() {
+    _latController.dispose();
+    _lngController.dispose();
+    super.dispose();
   }
 
-  Future<LatLng> _getDeviceLatLng() async {
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
+  Future<void> _getCurrentLocation() async {
+    _setLoading(true);
+    try {
+      var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
-        // user denied; suggest opening app settings
-        try {
-          await Geolocator.openAppSettings();
-        } catch (_) {}
-        throw Exception(
-          'Location permission denied. Open app settings to allow.',
-        );
+        permission = await Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.deniedForever) {
-        try {
-          await Geolocator.openAppSettings();
-        } catch (_) {}
-        throw Exception(
-          'Location permission denied forever. Open app settings to allow.',
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Location permission denied.")),
         );
+        _setLoading(false);
+        return;
       }
-    }
-    if (permission == LocationPermission.deniedForever) {
-      try {
-        await Geolocator.openAppSettings();
-      } catch (_) {}
-      throw Exception(
-        'Location permission denied forever. Open app settings to allow.',
+
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.best,
       );
+      setState(() {
+        _latitude = pos.latitude;
+        _longitude = pos.longitude;
+        _latController.text = pos.latitude.toStringAsFixed(6);
+        _lngController.text = pos.longitude.toStringAsFixed(6);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Current location selected!")),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Error: $e")));
+    } finally {
+      _setLoading(false);
     }
-
-    // Try last known position first (fast)
-    final last = await Geolocator.getLastKnownPosition();
-    if (last != null) return LatLng(last.latitude, last.longitude);
-
-    // Otherwise request current position with a timeout
-    final pos = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.best,
-    );
-    return LatLng(pos.latitude, pos.longitude);
   }
 
-  // ...existing code...
-
-  @override
-  Widget build(BuildContext context) {
-    if (Platform.isWindows) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Pick Location (Windows fallback)')),
-        body: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            children: [
-              ElevatedButton.icon(
-                icon: const Icon(Icons.my_location),
-                label: const Text('Use current location'),
-                onPressed: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    final pos = await _getDeviceLatLng();
-                    if (!mounted) return;
-                    _latController.text = pos.latitude.toString();
-                    _lngController.text = pos.longitude.toString();
-                  } catch (e) {
-                    if (!mounted) return;
-                    messenger.showSnackBar(
-                      SnackBar(content: Text('Unable to get location: $e')),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _latController,
-                keyboardType: TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Latitude'),
-              ),
-              TextField(
-                controller: _lngController,
-                keyboardType: TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Longitude'),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                child: const Text('Confirm'),
-                onPressed: () {
-                  final lat = double.tryParse(_latController.text);
-                  final lng = double.tryParse(_lngController.text);
-                  if (lat == null || lng == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Enter valid coordinates')),
-                    );
-                    return;
-                  }
-                  Navigator.pop(context, LatLng(lat, lng));
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pick Location'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () => _showSearchDialog(context),
-            tooltip: 'Search address',
-          ),
-          IconButton(
-            icon: const Icon(Icons.my_location),
-            onPressed: () async {
-              await _initLocation(retry: true);
-            },
-            tooltip: 'Locate me',
-          ),
-        ],
-      ),
-      body: GoogleMap(
-        mapType: MapType.normal,
-        initialCameraPosition: CameraPosition(target: _startPos, zoom: 14.0),
-        onMapCreated: (ctrl) => _mapController = ctrl,
-        onTap: (pos) => setState(() => _picked = pos),
-        markers: _picked == null
-            ? {}
-            : {Marker(markerId: const MarkerId('picked'), position: _picked!)},
-      ),
-      floatingActionButton: FloatingActionButton(
-        child: const Icon(Icons.check),
-        onPressed: () {
-          if (_picked != null) {
-            Navigator.pop(context, _picked);
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Tap on map to pick location')),
-            );
-          }
-        },
-      ),
-    );
-  }
-
-  Future<void> _showSearchDialog(BuildContext context) async {
+  Future<void> _searchAddress() async {
     final controller = TextEditingController();
     final result = await showDialog<String?>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Search address'),
+        title: const Text('Search your address'),
         content: TextField(
           controller: controller,
-          decoration: const InputDecoration(hintText: 'Enter address or place'),
+          decoration: const InputDecoration(
+            hintText: 'Enter address or landmark',
+          ),
         ),
         actions: [
           TextButton(
@@ -199,71 +93,179 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     );
 
     if (result == null || result.isEmpty) return;
+
+    _setLoading(true);
     try {
       final places = await geocoding.locationFromAddress(result);
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      if (places.isEmpty) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('No results found')),
-        );
-        return;
+      if (places.isNotEmpty) {
+        final loc = places.first;
+        setState(() {
+          _latitude = loc.latitude;
+          _longitude = loc.longitude;
+          _latController.text = loc.latitude.toStringAsFixed(6);
+          _lngController.text = loc.longitude.toStringAsFixed(6);
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text("Location found!")));
       }
-      final loc = places.first;
-      final target = LatLng(loc.latitude, loc.longitude);
-      setState(() => _picked = target);
-      // move Google Map controller to the searched location
-      _mapController?.animateCamera(CameraUpdate.newLatLngZoom(target, 16));
     } catch (e) {
-      if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Search failed: $e')));
+      ).showSnackBar(SnackBar(content: Text("Search failed: $e")));
+    } finally {
+      _setLoading(false);
     }
   }
 
-  // try to get location with optional retry
-  Future<void> _initLocation({bool retry = false}) async {
-    try {
-      final posFuture = _getDeviceLatLng();
-      final pos = await posFuture.timeout(const Duration(seconds: 10));
-      if (!mounted) return;
-      setState(() {
-        _startPos = pos;
-        _picked = pos;
-      });
-      // move Google Map to current position
-      _mapController?.animateCamera(CameraUpdate.newLatLngZoom(_startPos, 16));
-    } catch (e) {
-      if (retry) {
-        // one retry after short delay
-        await Future.delayed(const Duration(seconds: 2));
-        try {
-          final pos = await _getDeviceLatLng().timeout(
-            const Duration(seconds: 8),
-          );
-          if (!mounted) return;
-          setState(() {
-            _startPos = pos;
-            _picked = pos;
-          });
-          // move Google Map to the new position on retry
-          _mapController?.animateCamera(
-            CameraUpdate.newLatLngZoom(_startPos, 16),
-          );
-          return;
-        } catch (_) {
-          // fall through to fallback
-        }
-      }
-      if (!mounted) return;
+  Future<void> _confirmSelection() async {
+    if (_latitude == null || _longitude == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Unable to access device location — use search or enter coords',
+        const SnackBar(content: Text("Please pick a location first")),
+      );
+      return;
+    }
+
+    _setLoading(true);
+    await Future.delayed(const Duration(milliseconds: 800)); // simulate delay
+    Navigator.pop(context, {"latitude": _latitude!, "longitude": _longitude!});
+    _setLoading(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: const Color(0xFFFFF4E5),
+          appBar: AppBar(
+            title: const Text('Pick Location'),
+            backgroundColor: Colors.orange,
+            actions: [
+              Tooltip(
+                message: "Search your address",
+                child: IconButton(
+                  icon: const Icon(Icons.search),
+                  onPressed: _searchAddress,
+                ),
+              ),
+              Tooltip(
+                message: "Click for current location",
+                child: IconButton(
+                  icon: const Icon(Icons.my_location),
+                  onPressed: _getCurrentLocation,
+                ),
+              ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.lightbulb_outline, color: Colors.orange),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          "Tip: Use the 🔍 icon to search or 📍 icon to pick your current location.",
+                          style: TextStyle(
+                            color: Colors.orange,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_latitude != null && _longitude != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_on, color: Colors.green),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Selected: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                TextField(
+                  controller: _latController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'Latitude'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _lngController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'Longitude'),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.check),
+                  label: const Text('Confirm Location'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _confirmSelection,
+                ),
+              ],
+            ),
           ),
         ),
-      );
-    }
+
+        // 🌟 Animated busy indicator
+        AnimatedOpacity(
+          opacity: _isLoading ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 250),
+          child: _isLoading
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
+                  child: Container(
+                    color: Colors.black.withOpacity(0.4),
+                    child: const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(color: Colors.orange),
+                          SizedBox(height: 16),
+                          Text(
+                            "Please wait...",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
   }
 }

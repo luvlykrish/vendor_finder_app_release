@@ -1,8 +1,8 @@
 // vendor_login_screen.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
+import 'onboarding_manager.dart';
+import 'onboarding_splash.dart';
 import '../services/vendor_api.dart';
 import 'vendor_profile_screen.dart';
 import 'admin_home_screen.dart';
@@ -11,6 +11,7 @@ import '../models/user_type.dart';
 import 'vendor_registration_screen.dart';
 import 'customer_registration_screen.dart';
 import '../helpers/otp_helper.dart'; // <-- your helper
+import '../helpers/session_helper.dart';
 
 class VendorLoginScreen extends StatefulWidget {
   final UserType? userType;
@@ -193,7 +194,25 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       );
 
       if (response != null && response['type'] == 'success') {
-        await _proceedLogin();
+        final seen = await OnboardingManager.hasSeenOnboarding();
+
+        if (!seen) {
+          // Show onboarding only first time
+          Navigator.of(context)
+              .push(
+                MaterialPageRoute(
+                  builder: (_) => OnboardingSplash(
+                    userType: _userType == "vendor" ? "vendor" : "customer",
+                  ),
+                ),
+              )
+              .then((_) async {
+                await OnboardingManager.setOnboardingSeen(); // mark as shown
+                await _proceedLogin(); // 👉 proceed login only after closing splash
+              });
+        } else {
+          await _proceedLogin(); // If already seen, just login
+        }
       } else {
         messenger.showSnackBar(
           const SnackBar(
@@ -273,7 +292,12 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       switch (_userType) {
         case "vendor":
           if (vendor.vendorType == "vendor") {
-            await _saveSession(rawPhone, "vendor");
+            await SessionHelper.saveSession(
+              vendor.id ?? '',
+              vendor.phone,
+              vendor.vendorType ?? 'vendor',
+              vendor.name,
+            );
             navigator.pushReplacement(
               MaterialPageRoute(
                 builder: (_) => VendorProfileScreen(vendor: vendor),
@@ -291,7 +315,12 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
 
         case "admin":
           if (vendor.vendorType == "admin") {
-            await _saveSession(rawPhone, "admin");
+            await SessionHelper.saveSession(
+              vendor.id ?? '',
+              vendor.phone,
+              vendor.vendorType ?? 'admin',
+              vendor.name,
+            );
             navigator.pushReplacement(
               MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
             );
@@ -307,7 +336,12 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
 
         case "customer":
           if (vendor.vendorType == "customer") {
-            await _saveSession(rawPhone, "customer");
+            await SessionHelper.saveSession(
+              vendor.id ?? '',
+              vendor.phone,
+              vendor.vendorType ?? 'customer',
+              vendor.name,
+            );
             navigator.pushReplacement(
               MaterialPageRoute(
                 builder: (_) => CustomerHomeScreen(phone: rawPhone),
@@ -340,13 +374,6 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
         ),
       );
     }
-  }
-
-  Future<void> _saveSession(String phone, String type) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString("phone", phone);
-    await prefs.setString("userType", type);
-    await prefs.setBool("loggedIn", true);
   }
 
   @override

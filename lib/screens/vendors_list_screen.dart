@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lomoven/helpers/session_helper.dart';
 import '../models/vendor.dart';
 import '../services/vendor_api.dart';
 import 'vendor_details_screen.dart';
 import 'user_type_selection_page.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class VendorsListScreen extends StatefulWidget {
   final bool adminView;
@@ -51,8 +51,7 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.clear();
+              SessionHelper.clearSession();
 
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(

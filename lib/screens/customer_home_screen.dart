@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:lomoven/helpers/session_helper.dart';
 import '../services/vendor_api.dart';
 import 'vendor_details_screen.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
 import '../helpers/whatsapp_helper.dart';
+import '../helpers/util_helper.dart';
 import 'user_type_selection_page.dart';
 import '../models/order.dart';
 import '../services/order_service.dart';
@@ -20,8 +21,6 @@ class CustomerHomeScreen extends StatefulWidget {
 }
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
-  GoogleMapController? _mapController;
-  LatLng? customerLocation;
   List<dynamic> vendors = [];
   bool isLoading = true;
   final orderId = OrderService.generateOrderId();
@@ -32,6 +31,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   bool filterHomeDeliveryOnly = false;
   String? filterCategory;
   String filterBusinessText = '';
+  double? customerLat;
+  double? customerLng;
   RangeValues filterRange = const RangeValues(
     0.0,
     10.0,
@@ -81,7 +82,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
     final pos = await Geolocator.getCurrentPosition();
     setState(() {
-      customerLocation = LatLng(pos.latitude, pos.longitude);
+      customerLat = pos.latitude;
+      customerLng = pos.longitude;
     });
 
     _fetchVendors();
@@ -89,17 +91,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   Future<void> _fetchVendors() async {
     try {
-      debugPrint('==== FETCHING VENDORS ====');
-      debugPrint('Filters:');
-      debugPrint('- Available Only: $filterAvailableOnly');
-      debugPrint('- Home Delivery Only: $filterHomeDeliveryOnly');
-      debugPrint('- Category: ${selectedCategory?.name}');
-      debugPrint('- Search Text: "$filterBusinessText"');
-      debugPrint(
-        '- Location: ${customerLocation?.latitude}, ${customerLocation?.longitude}',
-      );
-      debugPrint('- Range: ${filterRange.end}km');
-
       final filteredVendors = await getFilteredVendors(
         available: filterAvailableOnly,
         homeDelivery: filterHomeDeliveryOnly,
@@ -107,32 +98,48 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ? null
             : selectedCategory?.name,
         query: filterBusinessText.isEmpty ? null : filterBusinessText,
-        lat: isRangeFilterEnabled ? customerLocation?.latitude : null,
-        lng: isRangeFilterEnabled ? customerLocation?.longitude : null,
+        lat: isRangeFilterEnabled ? customerLat : null,
+        lng: isRangeFilterEnabled ? customerLng : null,
         maxDistanceKm: isRangeFilterEnabled && filterRange.end < 5000.0
             ? filterRange.end
-            : null, // Only apply distance filter if enabled and range is reasonable
+            : null,
       );
 
-      debugPrint('Received ${filteredVendors.length} vendors from service');
-      if (filteredVendors.isNotEmpty) {
-        debugPrint('First vendor details: ${filteredVendors.first.toJson()}');
-      } else {
-        debugPrint('No vendors returned from service');
-      }
-
       // Convert Vendor objects to Map for the UI
-      final vendorMaps = filteredVendors.map((v) => v.toJson()).toList();
-      debugPrint('Converted ${vendorMaps.length} vendors to maps');
-      if (vendorMaps.isNotEmpty) {
-        debugPrint('First vendor map: ${vendorMaps.first}');
+      List vendorMaps = filteredVendors.map((v) => v.toJson()).toList();
+
+      // Add distance to each vendor
+      if (customerLat != null && customerLng != null) {
+        for (var vendor in vendorMaps) {
+          final lat = double.tryParse(vendor["latitude"]?.toString() ?? "");
+          final lng = double.tryParse(vendor["longitude"]?.toString() ?? "");
+          if (lat != null && lng != null) {
+            final distanceKm = UtilHelper.haversineDistance(
+              customerLat!,
+              customerLng!,
+              lat,
+              lng,
+            );
+            vendor["distanceKm"] = distanceKm;
+            //debugPrint("✅ Vendor: ${vendor["businessName"] ?? vendor["name"]}, ""Lat=$lat, Lng=$lng, Dist=$distanceKm km",);
+          } else {
+            //debugPrint("⚠️ Vendor missing lat/lng: ${vendor["businessName"]}");
+          }
+        }
+
+        // If range filter is enabled, filter out vendors
+        if (isRangeFilterEnabled) {
+          vendorMaps = vendorMaps.where((vendor) {
+            final d = vendor["distanceKm"];
+            return d != null && d <= filterRange.end;
+          }).toList();
+        }
       }
 
       setState(() {
         vendors = vendorMaps;
         isLoading = false;
       });
-      debugPrint('==== FETCH COMPLETE ====\n');
     } catch (e, stack) {
       debugPrint("Error fetching vendors: $e");
       debugPrint("Stack trace: $stack");
@@ -217,13 +224,21 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
   }
 
+  String _formatDistance(double? km) {
+    if (km == null) return "N/A";
+    if (km < 1) {
+      return "${(km * 1000).toStringAsFixed(0)} m";
+    }
+    return "${km.toStringAsFixed(1)} km";
+  }
+
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    if (customerLocation == null) {
+    if (customerLat == null || customerLng == null) {
       return const Scaffold(
         body: Center(child: Text("Location not available")),
       );
@@ -237,8 +252,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.clear();
+              SessionHelper.clearSession();
               if (!mounted) return;
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
@@ -252,39 +266,25 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       ),
       body: Column(
         children: [
-          SizedBox(
-            height: 250,
-            child: GoogleMap(
-              initialCameraPosition: CameraPosition(
-                target: customerLocation!,
-                zoom: 14,
-              ),
-              onMapCreated: (controller) => _mapController = controller,
-              markers: {
-                Marker(
-                  markerId: const MarkerId("customer"),
-                  position: customerLocation!,
-                  infoWindow: const InfoWindow(title: "You are here"),
-                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueBlue,
+          Card(
+            margin: const EdgeInsets.all(12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    "Your Location",
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
-                ),
-                ...vendors.map((vendor) {
-                  final lat = double.tryParse(vendor["latitude"].toString());
-                  final lng = double.tryParse(vendor["longitude"].toString());
-                  if (lat == null || lng == null) {
-                    return const Marker(markerId: MarkerId("invalid"));
-                  }
-                  return Marker(
-                    markerId: MarkerId(vendor["id"].toString()),
-                    position: LatLng(lat, lng),
-                    infoWindow: InfoWindow(title: vendor["name"]),
-                  );
-                }).toSet(),
-              },
+                  if (customerLat != null && customerLng != null)
+                    Text("Lat: $customerLat, Lng: $customerLng"),
+                  if (customerLat == null || customerLng == null)
+                    const Text("Location not available"),
+                ],
+              ),
             ),
           ),
-
           // Filter Box
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -552,6 +552,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
+
+                                        if (vendor["distanceKm"] != null)
+                                          Text(
+                                            "📏 Distance: ${_formatDistance(vendor["distanceKm"])}",
+                                            style: const TextStyle(
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -594,13 +602,43 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                       icon: const Icon(Icons.menu_book),
                                       label: const Text("Menu"),
                                       onPressed: () async {
+                                        final vendorName =
+                                            vendor["name"] ??
+                                            vendor["businessName"] ??
+                                            "this vendor";
+
+                                        final proceed = await showDialog<bool>(
+                                          context: context,
+                                          builder: (ctx) => AlertDialog(
+                                            title: Text(
+                                              "View $vendorName’s Catalog",
+                                            ),
+                                            content: Text(
+                                              "You’re about to open $vendorName’s WhatsApp catalog. "
+                                              "Would you like to proceed to view their menu?",
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(ctx, false),
+                                                child: const Text("Cancel"),
+                                              ),
+                                              ElevatedButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(ctx, true),
+                                                child: const Text("Proceed"),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+
+                                        if (proceed != true) return;
+
                                         try {
                                           await WhatsAppHelper.launchCatalog(
                                             context,
                                             vendor["phone"] ?? "",
-                                            vendor["businessName"] ??
-                                                vendor["name"] ??
-                                                "",
+                                            vendorName,
                                           );
                                         } catch (e) {
                                           ScaffoldMessenger.of(
@@ -626,22 +664,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                 child: TextButton(
                                   child: const Text("View Details"),
                                   onPressed: () async {
-                                    final lat = double.tryParse(
-                                      vendor["latitude"].toString(),
-                                    );
-                                    final lng = double.tryParse(
-                                      vendor["longitude"].toString(),
-                                    );
-                                    if (lat != null &&
-                                        lng != null &&
-                                        _mapController != null) {
-                                      await _mapController!.animateCamera(
-                                        CameraUpdate.newLatLngZoom(
-                                          LatLng(lat, lng),
-                                          16,
-                                        ),
-                                      );
-                                    }
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
