@@ -462,8 +462,26 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
               ),
             ),
 
-            // Profile Tab
-            VendorDetailsScreen(vendor: _vendor),
+            // ✅ Tab 2: Profile Tab — Always load latest vendor data
+            FutureBuilder<Vendor>(
+              future: getVendorByPhone(
+                _vendor.phone,
+              ), // fetch fresh vendor data
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                } else if (snapshot.hasError) {
+                  return Center(
+                    child: Text('Error loading profile: ${snapshot.error}'),
+                  );
+                } else if (!snapshot.hasData) {
+                  return const Center(child: Text('Vendor not found'));
+                }
+
+                final freshVendor = snapshot.data!;
+                return VendorDetailsScreen(vendor: freshVendor);
+              },
+            ),
           ],
         ),
       ),
