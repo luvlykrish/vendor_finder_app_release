@@ -1,4 +1,4 @@
-name: Build iOS IPA (Flutter 3.35.3)
+name: Build iOS IPA (Flutter 3.35.x)
 
 on:
   workflow_dispatch:
@@ -8,9 +8,18 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - name: Checkout source
+      # 🧾 Checkout source code
+      - name: Checkout
         uses: actions/checkout@v4
 
+      # ⚡️ Cache Flutter SDK for faster builds
+      - name: Cache Flutter SDK
+        uses: actions/cache@v4
+        with:
+          path: /tmp/flutter
+          key: flutter-stable-cache
+
+      # 🧩 Install Flutter (stable)
       - name: Install Flutter
         run: git clone -b stable https://github.com/flutter/flutter.git /tmp/flutter
 
@@ -20,11 +29,12 @@ jobs:
       - name: Verify Flutter
         run: flutter --version
 
+      # 📦 Install Dart & Flutter dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      # 🔧 Ensure Podfile exists and target is iOS 15.0 (for Firebase compatibility)
-      - name: Patch Podfile
+      # 🔧 Ensure Podfile exists & set iOS 15.0 minimum target
+      - name: Patch Podfile for iOS 15.0
         run: |
           mkdir -p ios
           if [ ! -f ios/Podfile ]; then
@@ -48,48 +58,52 @@ jobs:
           echo "--- Podfile ---"
           cat ios/Podfile
 
-      # 🔧 Set Xcode deployment target
-      - name: Force iOS 15.0 everywhere
+      # 🔧 Force minimum deployment target in Xcode project
+      - name: Force iOS Deployment Target to 15.0
         run: |
           /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.0" ios/Flutter/AppFrameworkInfo.plist || true
-          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/Runner.xcodeproj/project.pbxproj || true
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*/IPHONEOS_DEPLOYMENT_TARGET = 15.0/" ios/Runner.xcodeproj/project.pbxproj || true
+          echo "Updated deployment targets:"
           grep -R "IPHONEOS_DEPLOYMENT_TARGET" ios/Runner.xcodeproj/project.pbxproj | head -n 5
 
-      - name: Clean build folders
+      # 🧹 Clean previous builds
+      - name: Clean Build
         run: flutter clean && rm -rf ios/Pods ios/Podfile.lock
 
-      - name: Build iOS (prepare)
+      # 📲 Build iOS app (no signing)
+      - name: Build iOS App
         run: flutter build ios --release --no-codesign
 
+      # 📦 Install CocoaPods dependencies
       - name: Install CocoaPods
         run: |
           cd ios
           pod repo update
-          pod install --verbose
+          pod install
           cd ..
 
-      - name: Build IPA
+      # 🏗️ Build unsigned IPA
+      - name: Build Unsigned IPA
         run: flutter build ipa --release --no-codesign
 
-      # ✅ Package IPA from the .xcarchive
+      # 📦 Package the IPA manually
       - name: Package IPA
         run: |
-          ARCHIVE_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           OUT_DIR="build/ios/ipa"
+          APP_PATH="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
           mkdir -p "$OUT_DIR/Payload"
-          if [ ! -d "$ARCHIVE_PATH" ]; then
-            echo "Runner.app not found at $ARCHIVE_PATH"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "❌ Runner.app not found!"
             exit 1
           fi
-          cp -R "$ARCHIVE_PATH" "$OUT_DIR/Payload/"
+          cp -R "$APP_PATH" "$OUT_DIR/Payload/"
           cd "$OUT_DIR"
           zip -r Runner-unsigned.ipa Payload
           cd -
 
-      # 📤 Upload IPA artifact
-      - name: Upload IPA
+      # 📤 Upload IPA to GitHub
+      - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ios-build
+          name: ios-unsigned
           path: build/ios/ipa/Runner-unsigned.ipa
-
