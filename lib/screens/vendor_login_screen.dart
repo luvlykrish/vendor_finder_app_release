@@ -6,10 +6,9 @@ import 'onboarding_splash.dart';
 import '../services/vendor_api.dart';
 import 'vendor_profile_screen.dart';
 import 'admin_home_screen.dart';
-import 'customer_home_screen.dart';
 import '../models/user_type.dart';
 import 'vendor_registration_screen.dart';
-import 'customer_registration_screen.dart';
+import 'customer_profile_screen.dart';
 import '../helpers/otp_helper.dart'; // <-- your helper
 import '../helpers/session_helper.dart';
 
@@ -93,7 +92,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
         } else if (_userType == "customer") {
           navigator.push(
             MaterialPageRoute(
-              builder: (_) => CustomerRegistrationScreen(phone: rawPhone),
+              builder: (_) => CustomerProfileScreen(phone: rawPhone),
             ),
           );
         } else {
@@ -288,14 +287,16 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       if (rawPhone.startsWith('+91')) rawPhone = rawPhone.substring(3);
 
       final vendor = await getVendorByPhone(rawPhone);
-
+      debugPrint(
+        "user type ----- : $_userType, vendor type: ${vendor.vendorType}",
+      );
       switch (_userType) {
         case "vendor":
           if (vendor.vendorType == "vendor") {
             await SessionHelper.saveSession(
               vendor.id ?? '',
               vendor.phone,
-              vendor.vendorType ?? 'vendor',
+              "vendor",
               vendor.name,
             );
             navigator.pushReplacement(
@@ -318,7 +319,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
             await SessionHelper.saveSession(
               vendor.id ?? '',
               vendor.phone,
-              vendor.vendorType ?? 'admin',
+              "admin",
               vendor.name,
             );
             navigator.pushReplacement(
@@ -339,12 +340,12 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
             await SessionHelper.saveSession(
               vendor.id ?? '',
               vendor.phone,
-              vendor.vendorType ?? 'customer',
+              "customer",
               vendor.name,
             );
             navigator.pushReplacement(
               MaterialPageRoute(
-                builder: (_) => CustomerHomeScreen(phone: rawPhone),
+                builder: (_) => CustomerProfileScreen(phone: rawPhone),
               ),
             );
           } else {

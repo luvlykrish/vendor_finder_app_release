@@ -29,6 +29,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
   Timer? _liveLocationTimer;
   bool _initializing = true;
   bool _isCheckingIn = false;
+
   @override
   void initState() {
     super.initState();
@@ -36,13 +37,22 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
     _checkedIn = _vendor.checkedIn ?? false;
     _available = _vendor.available ?? false;
     _homeDelivery = _vendor.homeDelivery ?? false;
-
+    SessionHelper.saveSession(
+      _vendor.id.toString(),
+      _vendor.phone,
+      "vendor",
+      _vendor.name,
+    );
     if (_vendor.latitude != null && _vendor.longitude != null) {
       _locController.text = '${_vendor.latitude}, ${_vendor.longitude}';
     }
 
+    // Use a single TabController for both TabBar and TabBarView
     _tabController = TabController(length: 2, vsync: this)
-      ..addListener(() => setState(() {}));
+      ..addListener(() {
+        // Rebuild when index changes (keeps UI in sync)
+        if (mounted) setState(() {});
+      });
 
     _initializeVendorLocation();
   }
@@ -73,7 +83,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
   }
 
   Future<void> _toggleAvailability(bool value) async {
-    debugPrint("Toggling availability to $value"); // Add this line
+    debugPrint("Toggling availability to $value");
     if (!_checkedIn) {
       showDialog(
         context: context,
@@ -130,6 +140,26 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
   void stopLiveLocationUpdates() {
     _liveLocationTimer?.cancel();
     _liveLocationTimer = null;
+  }
+
+  Future<void> _updateOrderPreference(String preference) async {
+    setState(() {
+      _vendor = _vendor.copyWith(orderPreference: preference);
+    });
+
+    try {
+      final updated = await updateVendor(_vendor.id ?? '', {
+        'orderPreference': preference,
+      });
+      if (!mounted) return;
+      setState(() {
+        _vendor = updated;
+      });
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to update preference: $e')),
+      );
+    }
   }
 
   Future<void> _toggleHomeDelivery(bool value) async {
@@ -215,275 +245,403 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
     if (_initializing) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: const Text('Vendor Profile'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.logout),
-              onPressed: () async {
-                SessionHelper.clearSession();
-                if (!mounted) return;
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(
-                    builder: (_) => const UserTypeSelectionPage(),
-                  ),
-                  (route) => false,
-                );
-              },
+
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Vendor Profile'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              SessionHelper.clearSession();
+              if (!mounted) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (_) => const UserTypeSelectionPage(),
+                ),
+                (route) => false,
+              );
+            },
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Container(
+            alignment: Alignment.center,
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(30),
             ),
-          ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(
-                child: Text('Map', style: TextStyle(color: Colors.brown)),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.orange,
+              labelStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
-              Tab(
-                child: Text('Profile', style: TextStyle(color: Colors.brown)),
+              indicator: BoxDecoration(
+                color: Colors.orange,
+                borderRadius: BorderRadius.circular(30),
               ),
-            ],
+              indicatorSize: TabBarIndicatorSize.tab,
+              tabs: const [
+                Tab(text: 'Check-in'),
+                Tab(text: 'Profile'),
+              ],
+            ),
           ),
         ),
-        body: TabBarView(
-          children: [
-            // Map / Check-in Tab
-            SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 8),
-                  const CircleAvatar(
-                    radius: 48,
-                    child: Icon(Icons.person, size: 48),
-                  ),
-                  const SizedBox(height: 12),
+      ),
 
-                  // Available + Home Delivery card
-                  Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+      body: TabBarView(
+        controller: _tabController, // ✅ same controller
+        children: [
+          // Map / Check-in Tab (unchanged — your full widgets)
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 8),
+                const CircleAvatar(
+                  radius: 48,
+                  child: Icon(Icons.person, size: 48),
+                ),
+                const SizedBox(height: 12),
+
+                // Available + Home Delivery card + Order Preference
+                Card(
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 16,
                     ),
-                    margin: const EdgeInsets.symmetric(vertical: 8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 12,
-                        horizontal: 16,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Availability toggle
-                          Row(
-                            children: [
-                              Switch(
-                                value: _available,
-                                onChanged: _availabilityUpdating
-                                    ? null
-                                    : _toggleAvailability,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                _available ? "Available" : "Not Available",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: _available ? Colors.green : Colors.red,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Availability + Home Delivery Row
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Switch(
+                                  value: _available,
+                                  onChanged: _availabilityUpdating
+                                      ? null
+                                      : _toggleAvailability,
                                 ),
-                              ),
-                              if (_availabilityUpdating)
-                                const Padding(
-                                  padding: EdgeInsets.only(left: 8.0),
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _available ? "Available" : "Not Available",
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: _available
+                                        ? Colors.green
+                                        : Colors.red,
                                   ),
                                 ),
-                            ],
-                          ),
-
-                          // Home Delivery toggle
-                          Row(
-                            children: [
-                              Switch(
-                                value: _homeDelivery,
-                                onChanged: _homeDeliveryUpdating
-                                    ? null
-                                    : _toggleHomeDelivery,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                "Home Delivery",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: _homeDelivery
-                                      ? Colors.green
-                                      : Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Check-in / Check-out Card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Set Status',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: const [
-                              Icon(Icons.location_on),
-                              SizedBox(width: 8),
-                              Text('Live Location'),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _locController,
-                            readOnly: true,
-                            decoration: const InputDecoration(
-                              hintText: 'Current Location',
-                              border: OutlineInputBorder(),
+                                if (_availabilityUpdating)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 8.0),
+                                    child: SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: ElevatedButton(
-                                  onPressed: (_checkedIn || _isCheckingIn)
+                            Row(
+                              children: [
+                                Switch(
+                                  value: _homeDelivery,
+                                  onChanged: _homeDeliveryUpdating
                                       ? null
-                                      : _checkIn,
-                                  child: _isCheckingIn
-                                      ? const SizedBox(
-                                          height: 20,
-                                          width: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Text('Check-in'),
+                                      : _toggleHomeDelivery,
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: !_checkedIn ? null : _checkOut,
-                                  child: const Text('Check-out'),
+                                const SizedBox(width: 6),
+                                Text(
+                                  "Home Delivery",
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: _homeDelivery
+                                        ? Colors.green
+                                        : Colors.grey,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Menu / Catalogue
-                  GestureDetector(
-                    onTap: () async {
-                      final shouldProceed = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          title: const Text(
-                            "Maintain Your Menu on WhatsApp",
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          content: const Text(
-                            "You’ll be redirected to your WhatsApp business catalog.\n\n"
-                            "Make sure to keep your menu updated there for customers to view your latest offerings.",
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: const Text("Cancel"),
-                            ),
-                            ElevatedButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text("Open WhatsApp"),
+                              ],
                             ),
                           ],
                         ),
-                      );
 
-                      if (shouldProceed == true) {
-                        try {
-                          await WhatsAppHelper.launchWhatsApp(
-                            context,
-                            _vendor.phone,
-                            _vendor.businessName ?? _vendor.name,
-                          );
-                        } catch (e) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Failed to open WhatsApp: $e'),
+                        const SizedBox(height: 16),
+
+                        // Preferred Order Method
+                        const Text(
+                          'Preferred Order Method',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              fit: FlexFit.tight,
+                              child: GestureDetector(
+                                onTap: () => _updateOrderPreference('call'),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Radio<String>(
+                                      value: 'call',
+                                      groupValue: _vendor.orderPreference,
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          _updateOrderPreference(value);
+                                        }
+                                      },
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        'Call',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          );
-                        }
-                      }
-                    },
-                    child: Card(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      elevation: 3,
-                      child: const ListTile(
-                        leading: Icon(Icons.menu_book, color: Colors.green),
-                        title: Text("Menu / Catalogue"),
-                        trailing: Icon(Icons.arrow_forward_ios, size: 18),
-                      ),
+                            Flexible(
+                              fit: FlexFit.tight,
+                              child: GestureDetector(
+                                onTap: () => _updateOrderPreference('whatsapp'),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Radio<String>(
+                                      value: 'whatsapp',
+                                      groupValue: _vendor.orderPreference,
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          _updateOrderPreference(value);
+                                        }
+                                      },
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        'WhatsApp',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Flexible(
+                              fit: FlexFit.tight,
+                              child: GestureDetector(
+                                onTap: () => _updateOrderPreference('any'),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Radio<String>(
+                                      value: 'any',
+                                      groupValue: _vendor.orderPreference,
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          _updateOrderPreference(value);
+                                        }
+                                      },
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        'Any',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Customers will contact you using your selected method.',
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
 
-            // ✅ Tab 2: Profile Tab — Always load latest vendor data
-            FutureBuilder<Vendor>(
-              future: getVendorByPhone(
-                _vendor.phone,
-              ), // fetch fresh vendor data
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                } else if (snapshot.hasError) {
-                  return Center(
-                    child: Text('Error loading profile: ${snapshot.error}'),
-                  );
-                } else if (!snapshot.hasData) {
-                  return const Center(child: Text('Vendor not found'));
-                }
+                const SizedBox(height: 16),
 
-                final freshVendor = snapshot.data!;
-                return VendorDetailsScreen(vendor: freshVendor);
-              },
+                // Check-in / Check-out Card
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Set Status',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: const [
+                            Icon(Icons.location_on),
+                            SizedBox(width: 8),
+                            Text('Live Location'),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _locController,
+                          readOnly: true,
+                          decoration: const InputDecoration(
+                            hintText: 'Current Location',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: (_checkedIn || _isCheckingIn)
+                                    ? null
+                                    : _checkIn,
+                                child: _isCheckingIn
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('Check-in'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: !_checkedIn ? null : _checkOut,
+                                child: const Text('Check-out'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Menu / Catalogue
+                GestureDetector(
+                  onTap: () async {
+                    final shouldProceed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        title: const Text(
+                          "Maintain Your Menu on WhatsApp",
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        content: const Text(
+                          "You’ll be redirected to your WhatsApp business catalog.\n\n"
+                          "Make sure to keep your menu updated there for customers to view your latest offerings.",
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text("Cancel"),
+                          ),
+                          ElevatedButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text("Open WhatsApp"),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (shouldProceed == true) {
+                      try {
+                        await WhatsAppHelper.launchWhatsApp(
+                          context,
+                          _vendor.phone,
+                          _vendor.businessName ?? _vendor.name,
+                        );
+                      } catch (e) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Failed to open WhatsApp: $e'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    elevation: 3,
+                    child: const ListTile(
+                      leading: Icon(Icons.menu_book, color: Colors.green),
+                      title: Text("Menu / Catalogue"),
+                      trailing: Icon(Icons.arrow_forward_ios, size: 18),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+
+          // Profile Tab: Always load latest vendor data
+          FutureBuilder<Vendor>(
+            future: getVendorByPhone(_vendor.phone),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              } else if (snapshot.hasError) {
+                return Center(
+                  child: Text('Error loading profile: ${snapshot.error}'),
+                );
+              } else if (!snapshot.hasData) {
+                return const Center(child: Text('Vendor not found'));
+              }
+
+              final freshVendor = snapshot.data!;
+              return VendorDetailsScreen(
+                vendor: freshVendor,
+                isVendor: true,
+                showLogout: false,
+              );
+            },
+          ),
+        ],
       ),
     );
   }

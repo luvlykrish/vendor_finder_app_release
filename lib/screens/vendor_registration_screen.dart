@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:lomoven/helpers/session_helper.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
 import '../services/vendor_api.dart';
 import 'map_picker_screen.dart';
 import 'vendor_profile_screen.dart';
-import '../helpers/otp_helper.dart'; // <-- Msg91 helper
-import 'package:shared_preferences/shared_preferences.dart';
+import '../helpers/otp_helper.dart';
 
 class VendorRegistrationScreen extends StatefulWidget {
   final String phone;
@@ -216,7 +216,13 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
 
     try {
       final created = await registerVendor(vendor);
-      await _saveSession(widget.phone, "vendor", _nameController.text.trim());
+      final vendorX = await getVendorByPhone(widget.phone);
+      await SessionHelper.saveSession(
+        vendorX.id ?? '',
+        vendorX.phone,
+        "vendor",
+        vendorX.name,
+      );
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => VendorProfileScreen(vendor: created)),
@@ -240,13 +246,6 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
         _longitude = result["longitude"];
       });
     }
-  }
-
-  Future<void> _saveSession(String phone, String type, String name) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString("phone", phone);
-    await prefs.setString("userType", type);
-    await prefs.setBool("name", true);
   }
 
   @override

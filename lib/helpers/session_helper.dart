@@ -1,8 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SessionHelper {
   static Future<Map<String, String?>> getSession() async {
     final prefs = await SharedPreferences.getInstance();
+    final phone = prefs.getString("phone");
+    final userType = prefs.getString("userType");
+    final name = prefs.getString("name");
+    debugPrint(
+      "SessionHelper.getSession() → phone: $phone, userType: $userType, name: $name",
+    );
     return {
       "id": prefs.getString("id"),
       "phone": prefs.getString("phone"),
@@ -28,6 +35,14 @@ class SessionHelper {
     String name,
   ) async {
     final prefs = await SharedPreferences.getInstance();
+    final existingType = prefs.getString("userType");
+
+    // Only overwrite if userType is different and intentional
+    if (existingType != null && existingType != userType) {
+      debugPrint(
+        "⚠️ Overwriting session userType from $existingType to $userType for $phone",
+      );
+    }
     await prefs.setString("id", id);
     await prefs.setString("phone", phone);
     await prefs.setString("userType", userType);

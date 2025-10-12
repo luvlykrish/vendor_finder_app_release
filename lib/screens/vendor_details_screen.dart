@@ -34,18 +34,22 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
 
   Future<void> _checkAdmin() async {
     final prefs = await SharedPreferences.getInstance();
-    final loggedInPhone = prefs.getString("phone") ?? "";
-    final userType = prefs.getString("userType") ?? "";
+    final loggedInPhone = prefs.getString("phone")?.trim() ?? "";
+    final userType = prefs.getString("userType")?.toLowerCase().trim() ?? "";
 
-    if (userType.toLowerCase() == "admin") {
-      // Admin can always edit
-      setState(() => isAdmin = true);
-    } else if (userType.toLowerCase() == "vendor" &&
-        loggedInPhone == widget.vendor.phone) {
-      // Vendor can edit their own profile
-      setState(() => isAdmin = true);
-    } else {
-      setState(() => isAdmin = false);
+    bool canEdit = false;
+
+    // Admin always editable
+    if (userType == "admin") {
+      canEdit = true;
+    }
+    // Vendor can edit their own profile
+    else if (widget.vendor.phone.trim() == loggedInPhone) {
+      canEdit = true;
+    }
+
+    if (mounted) {
+      setState(() => isAdmin = canEdit);
     }
   }
 
@@ -54,26 +58,29 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
     final vendor = widget.vendor;
 
     return Scaffold(
-      appBar: widget.showLogout
-          ? AppBar(
+      appBar: (widget.isVendor)
+          ? null // hide AppBar when vendor views their own profile
+          : AppBar(
               title: const Text('Vendor Details'),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.logout),
-                  onPressed: () async {
-                    SessionHelper.clearSession();
-                    if (!context.mounted) return;
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(
-                        builder: (_) => const UserTypeSelectionPage(),
+              actions: widget.showLogout
+                  ? [
+                      IconButton(
+                        icon: const Icon(Icons.logout),
+                        onPressed: () async {
+                          await SessionHelper.clearSession();
+                          if (!context.mounted) return;
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute(
+                              builder: (_) => const UserTypeSelectionPage(),
+                            ),
+                            (route) => false,
+                          );
+                        },
                       ),
-                      (route) => false,
-                    );
-                  },
-                ),
-              ],
-            )
-          : null,
+                    ]
+                  : null,
+            ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(

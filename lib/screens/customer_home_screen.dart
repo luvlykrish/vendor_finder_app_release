@@ -12,15 +12,60 @@ import '../models/order.dart';
 import '../services/order_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class CustomerHomeScreen extends StatefulWidget {
+class CustomerHomeScreen extends StatelessWidget {
   final String phone;
-  const CustomerHomeScreen({super.key, required this.phone});
+  final bool showAppBar;
+
+  const CustomerHomeScreen({
+    super.key,
+    required this.phone,
+    this.showAppBar = true,
+  });
+
+  Future<void> _logout(BuildContext context) async {
+    await SessionHelper.clearSession();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
+      (route) => false,
+    );
+  }
 
   @override
-  State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
+  Widget build(BuildContext context) {
+    final content = CustomerVendorFinderContent(phone: phone);
+
+    // ✅ Hide AppBar when shown inside tab
+    if (!showAppBar) return content;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("Vendor Finder"),
+        automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () => _logout(context),
+          ),
+        ],
+      ),
+      body: content,
+    );
+  }
 }
 
-class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+/// ✅ This is your actual vendor finder logic (same as your old CustomerHomeScreen)
+class CustomerVendorFinderContent extends StatefulWidget {
+  final String phone;
+  const CustomerVendorFinderContent({super.key, required this.phone});
+
+  @override
+  State<CustomerVendorFinderContent> createState() =>
+      _CustomerVendorFinderContentState();
+}
+
+class _CustomerVendorFinderContentState
+    extends State<CustomerVendorFinderContent> {
   List<dynamic> vendors = [];
   bool isLoading = true;
   final orderId = OrderService.generateOrderId();
@@ -245,25 +290,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Vendor Finder"),
-        automaticallyImplyLeading: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              SessionHelper.clearSession();
-              if (!mounted) return;
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(
-                  builder: (_) => const UserTypeSelectionPage(),
-                ),
-                (route) => false,
-              );
-            },
-          ),
-        ],
-      ),
       body: Column(
         children: [
           Card(

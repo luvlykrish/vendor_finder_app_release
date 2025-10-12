@@ -10,6 +10,7 @@ class Vendor {
   final bool? available;
   final bool? homeDelivery;
   final bool? checkedIn;
+  final String? orderPreference;
   Vendor({
     this.id,
     required this.name,
@@ -22,6 +23,7 @@ class Vendor {
     this.available,
     this.homeDelivery,
     this.checkedIn,
+    this.orderPreference,
   });
 
   factory Vendor.fromJson(Map<String, dynamic> json) {
@@ -43,6 +45,7 @@ class Vendor {
           ? json['homeDelivery'] as bool
           : null,
       checkedIn: json['checkedIn'] is bool ? json['checkedIn'] as bool : null,
+      orderPreference: json['orderPreference'] ?? 'whatsapp',
     );
   }
 
@@ -58,6 +61,7 @@ class Vendor {
     'available': available,
     'homeDelivery': homeDelivery,
     'checkedIn': checkedIn,
+    'orderPreference': orderPreference,
   };
 
   Vendor copyWith({
@@ -72,6 +76,7 @@ class Vendor {
     bool? available,
     bool? homeDelivery,
     bool? checkedIn,
+    String? orderPreference,
   }) {
     return Vendor(
       id: id ?? this.id,
@@ -85,6 +90,7 @@ class Vendor {
       available: available ?? this.available,
       homeDelivery: homeDelivery ?? this.homeDelivery,
       checkedIn: checkedIn ?? this.checkedIn,
+      orderPreference: orderPreference ?? this.orderPreference,
     );
   }
 

@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:lomoven/helpers/session_helper.dart';
+import 'package:lomoven/screens/customer_profile_screen.dart';
 import '../models/vendor.dart';
 import '../services/vendor_api.dart';
 import '../helpers/otp_helper.dart'; // ✅ Use our OTP helper
 import 'package:shared_preferences/shared_preferences.dart';
-import 'customer_home_screen.dart';
 
 class CustomerRegistrationScreen extends StatefulWidget {
   final String phone;
@@ -225,11 +226,18 @@ class _CustomerRegistrationScreenState
 
     try {
       await registerVendor(customer);
-      await _saveSession(widget.phone, "customer", _nameController.text.trim());
+      final vendor = await getVendorByPhone(widget.phone);
+      await SessionHelper.saveSession(
+        vendor.id ?? '',
+        vendor.phone,
+        "customer",
+        vendor.name,
+      );
+
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => CustomerHomeScreen(phone: widget.phone),
+          builder: (_) => CustomerProfileScreen(phone: widget.phone),
         ),
       );
     } catch (e) {
@@ -244,13 +252,6 @@ class _CustomerRegistrationScreenState
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  Future<void> _saveSession(String phone, String type, String name) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString("phone", phone);
-    await prefs.setString("userType", type);
-    await prefs.setBool("name", true);
   }
 
   @override

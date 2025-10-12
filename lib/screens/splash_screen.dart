@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lomoven/screens/customer_profile_screen.dart';
 import 'package:lottie/lottie.dart';
 import '../helpers/session_helper.dart';
 import '../services/vendor_api.dart';
 import 'vendor_profile_screen.dart';
-import 'customer_home_screen.dart';
 import 'user_type_selection_page.dart';
 import 'admin_home_screen.dart';
 
@@ -26,61 +26,71 @@ class _SplashScreenState extends State<SplashScreen> {
       final session = await SessionHelper.getSession();
       final phone = session["phone"];
       final userType = session["userType"];
-
+      debugPrint("SAVED USER TYPE: ${userType ?? 'null'}");
       // Keep splash visible only ~3s
       await Future.delayed(const Duration(seconds: 3));
 
       if (!mounted) return;
 
       if (phone != null && userType != null) {
-        switch (userType) {
-          case "admin":
+        try {
+          // Try to get vendor record (if exists)
+          final vendor = await getVendorByPhone(phone);
+
+          if (vendor.vendorType == "vendor") {
+            // Vendor found, open vendor profile
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => VendorProfileScreen(vendor: vendor),
+              ),
+            );
+            return;
+          } else if (vendor.vendorType == "admin") {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
             );
             return;
-
-          case "customer":
+          } else {
+            // vendorType == "customer" or not found → open customer home
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (_) => CustomerHomeScreen(phone: phone),
+                builder: (_) => CustomerProfileScreen(phone: phone),
               ),
             );
             return;
-
-          case "vendor":
-            try {
-              final vendor = await getVendorByPhone(
-                phone,
-              ).timeout(const Duration(seconds: 5)); // safety timeout
-              if (!mounted) return;
+          }
+        } catch (e) {
+          debugPrint("Splash: Failed to fetch vendor by phone → $e");
+          // fallback to previous session-based navigation
+          switch (userType) {
+            case "admin":
               Navigator.pushReplacement(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => VendorProfileScreen(vendor: vendor),
-                ),
+                MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
               );
-            } catch (e) {
-              // Vendor fetch failed → fallback to login/selection
-              if (!mounted) return;
+              break;
+
+            case "vendor":
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
                   builder: (_) => const UserTypeSelectionPage(),
                 ),
               );
-            }
-            return;
+              break;
 
-          default:
-            // Unknown userType → fallback
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const UserTypeSelectionPage()),
-            );
-            return;
+            default:
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CustomerProfileScreen(phone: phone),
+                ),
+              );
+              break;
+          }
         }
       } else {
         // No session → go to selection
