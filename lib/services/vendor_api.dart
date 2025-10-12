@@ -176,18 +176,11 @@ Future<List<Vendor>> getFilteredVendors({
 }) async {
   // First get all vendors and then apply filters
   final base = Uri.parse('$backendBase/api/vendors');
-  debugPrint('Fetching vendors from: $base');
-
   try {
-    debugPrint('==== VENDOR API SERVICE ====');
     final res = await http.get(base).timeout(const Duration(seconds: 30));
-    debugPrint('Response status: ${res.statusCode}');
-    debugPrint('Response body length: ${res.body.length}');
 
     if (res.statusCode == 200) {
-      debugPrint('Parsing response body...');
       final data = await _parseJson(res.body);
-      debugPrint('Parsed data type: ${data.runtimeType}');
 
       if (data is List) {
         debugPrint('Found ${data.length} items in response');
@@ -201,7 +194,6 @@ Future<List<Vendor>> getFilteredVendors({
               try {
                 final map = v as Map<String, dynamic>;
                 final type = map['vendorType'];
-                debugPrint('Checking vendor type: $type');
                 return type == 'vendor';
               } catch (e) {
                 debugPrint('Error processing vendor: $e');
@@ -211,7 +203,6 @@ Future<List<Vendor>> getFilteredVendors({
             .map((e) {
               try {
                 final vendor = Vendor.fromJson(e as Map<String, dynamic>);
-                debugPrint('Successfully mapped vendor: ${vendor.toJson()}');
                 return vendor;
               } catch (e) {
                 debugPrint('Error mapping vendor: $e');
@@ -220,14 +211,11 @@ Future<List<Vendor>> getFilteredVendors({
             })
             .toList();
 
-        debugPrint('Found ${vendors.length} vendors after type filter');
-
         // Apply availability filter
         if (available != null) {
           vendors = vendors
               .where((v) => (v.available ?? false) == available)
               .toList();
-          debugPrint('${vendors.length} vendors after availability filter');
         }
 
         // ✅ Apply homeDelivery filter
@@ -235,15 +223,13 @@ Future<List<Vendor>> getFilteredVendors({
           vendors = vendors
               .where((v) => (v.homeDelivery ?? false) == homeDelivery)
               .toList();
-          debugPrint('${vendors.length} vendors after homeDelivery filter');
         }
 
         // Apply category filter
-        if (category != null && category.isNotEmpty) {
+        if (category != null && category.isNotEmpty && category != 'Any') {
           vendors = vendors
               .where((v) => v.category.toLowerCase() == category.toLowerCase())
               .toList();
-          debugPrint('${vendors.length} vendors after category filter');
         }
 
         // Apply search query
@@ -270,9 +256,6 @@ Future<List<Vendor>> getFilteredVendors({
             debugPrint('Vendor ${v.name} is ${distance.round()}km away');
             return distance <= maxDistanceKm;
           }).toList();
-          debugPrint(
-            '${vendors.length} vendors after distance filter (max: ${maxDistanceKm}km)',
-          );
         } else {
           debugPrint('Skipping distance filter - no distance limit applied');
         }
