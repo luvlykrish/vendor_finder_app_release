@@ -589,7 +589,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
 
                     if (shouldProceed == true) {
                       try {
-                        await WhatsAppHelper.launchWhatsApp(
+                        await WhatsAppHelper.launchCatalog(
                           context,
                           _vendor.phone,
                           _vendor.businessName ?? _vendor.name,
