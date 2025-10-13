@@ -5,12 +5,9 @@ import '../services/vendor_api.dart';
 import 'vendor_details_screen.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
-import '../helpers/whatsapp_helper.dart';
 import '../helpers/util_helper.dart';
 import 'user_type_selection_page.dart';
-import '../models/order.dart';
 import '../services/order_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class CustomerHomeScreen extends StatelessWidget {
   final String phone;
@@ -189,83 +186,6 @@ class _CustomerVendorFinderContentState
       debugPrint("Error fetching vendors: $e");
       debugPrint("Stack trace: $stack");
       setState(() => isLoading = false);
-    }
-  }
-
-  Future<void> handleOrderNow(
-    BuildContext context,
-    Map<String, dynamic> vendor,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final vendorPhone = vendor["phone"] ?? "";
-    final customerPhone = prefs.getString('phone') ?? "";
-
-    if (customerPhone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please login first to place an order")),
-      );
-      return;
-    }
-
-    // 1. Generate order ref (not saved yet)
-    final order = Order(
-      id: orderId, // depending on schema
-      customerPhone: customerPhone,
-      vendorPhone: vendorPhone,
-      createdAt: DateTime.now(),
-      status: "pending",
-    );
-
-    // 2. Show confirmation dialog
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text("Confirm Order"),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text("Vendor: ${vendor["businessName"] ?? vendor["name"] ?? ""}"),
-            Text("Vendor Phone: $vendorPhone"),
-            const SizedBox(height: 8),
-            Text(
-              "Order Ref: #$orderId",
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text("Confirm"),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-
-    try {
-      // 3. Save order
-      final savedOrder = await OrderService.createOrder(order);
-
-      // 4. Open WhatsApp chat
-      await WhatsAppHelper.launchOrderChat(
-        context,
-        phone: vendor["phone"] ?? "",
-        vendorName: vendor["businessName"] ?? vendor["name"] ?? "",
-        orderId: savedOrder.id ?? "",
-        customerName: prefs.getString('name') ?? "",
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Failed to create order: $e")));
     }
   }
 
@@ -595,93 +515,12 @@ class _CustomerVendorFinderContentState
 
                               // Action Buttons
                               Row(
-                                children: [
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.green,
-                                        minimumSize: const Size.fromHeight(40),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                      ),
-                                      icon: const Icon(Icons.chat),
-                                      label: const Text("Order Now"),
-                                      onPressed: () =>
-                                          handleOrderNow(context, vendor),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.orange,
-                                        minimumSize: const Size.fromHeight(40),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                      ),
-                                      icon: const Icon(Icons.menu_book),
-                                      label: const Text("Menu"),
-                                      onPressed: () async {
-                                        final vendorName =
-                                            vendor["name"] ??
-                                            vendor["businessName"] ??
-                                            "this vendor";
-
-                                        final proceed = await showDialog<bool>(
-                                          context: context,
-                                          builder: (ctx) => AlertDialog(
-                                            title: Text(
-                                              "View $vendorName’s Catalog",
-                                            ),
-                                            content: Text(
-                                              "You’re about to open $vendorName’s WhatsApp catalog. "
-                                              "Would you like to proceed to view their menu?",
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(ctx, false),
-                                                child: const Text("Cancel"),
-                                              ),
-                                              ElevatedButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(ctx, true),
-                                                child: const Text("Proceed"),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-
-                                        if (proceed != true) return;
-
-                                        try {
-                                          await WhatsAppHelper.launchCatalog(
-                                            context,
-                                            vendor["phone"] ?? "",
-                                            vendorName,
-                                          );
-                                        } catch (e) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Failed to open WhatsApp: $e',
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ],
+                                children: UtilHelper.buildContactButtons(
+                                  context,
+                                  vendor,
+                                ),
                               ),
+
                               const SizedBox(height: 4),
 
                               // Navigate to details

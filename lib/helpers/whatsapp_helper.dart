@@ -81,19 +81,18 @@ I’d like to order.
     final Uri chatUrl = Uri.parse(
       "https://wa.me/$normalized?text=Hi%20$businessName",
     );
-
-    if (await canLaunchUrl(catalogUrl)) {
-      if (!await launchUrl(catalogUrl, mode: LaunchMode.externalApplication)) {
-        await launchUrl(chatUrl, mode: LaunchMode.externalApplication);
-      }
-    } else {
+    if (!await launchUrl(catalogUrl, mode: LaunchMode.externalApplication)) {
       if (!await launchUrl(chatUrl, mode: LaunchMode.externalApplication)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("WhatsApp not installed or link not supported"),
           ),
         );
+      } else {
+        await launchUrl(chatUrl, mode: LaunchMode.externalApplication);
       }
+    } else {
+      await launchUrl(catalogUrl, mode: LaunchMode.externalApplication);
     }
   }
 }

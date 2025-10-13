@@ -17,6 +17,10 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
   bool _loading = false;
   String? _error;
   List<Vendor> _vendors = [];
+  List<Vendor> _filteredVendors = [];
+
+  final TextEditingController _searchController = TextEditingController();
+  String _searchType = "Name"; // "Name" or "Phone"
 
   @override
   void initState() {
@@ -35,11 +39,34 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
       } else {
         _vendors = await getAvailableVendors();
       }
+      _filteredVendors = List.from(_vendors);
     } catch (e) {
       _error = e.toString();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _filterVendors(String query) {
+    setState(() {
+      if (query.isEmpty) {
+        _filteredVendors = List.from(_vendors);
+      } else {
+        _filteredVendors = _vendors.where((v) {
+          if (_searchType == "Name") {
+            return v.name.toLowerCase().contains(query.toLowerCase());
+          } else {
+            return v.phone.contains(query);
+          }
+        }).toList();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -52,7 +79,6 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
             icon: const Icon(Icons.logout),
             onPressed: () async {
               SessionHelper.clearSession();
-
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
                   builder: (_) => const UserTypeSelectionPage(),
@@ -71,107 +97,194 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
             ? Center(
                 child: Text(_error!, style: const TextStyle(color: Colors.red)),
               )
-            : _vendors.isEmpty
-            ? const Center(child: Text('No vendors found'))
-            : ListView.separated(
-                itemCount: _vendors.length,
-                separatorBuilder: (_, __) => const Divider(),
-                itemBuilder: (context, idx) {
-                  final v = _vendors[idx];
-                  return ListTile(
-                    title: Text(v.name),
-                    subtitle: Text('${v.category} • ${v.phone}'),
-                    trailing: widget.adminView
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              TextButton(
-                                child: const Text('Edit'),
-                                onPressed: () async {
-                                  final res = await Navigator.of(context)
-                                      .push<bool?>(
-                                        MaterialPageRoute(
-                                          builder: (_) => VendorDetailsScreen(
-                                            vendor: v,
-                                            showLogout: true,
-                                            fromAdminList: widget.adminView,
+            : Column(
+                children: [
+                  // 🔍 Search Row
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<String>(
+                          value: _searchType,
+                          decoration: const InputDecoration(
+                            labelText: 'Search by',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: "Name",
+                              child: Text("Name"),
+                            ),
+                            DropdownMenuItem(
+                              value: "Phone",
+                              child: Text("Phone"),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            if (val == null) return;
+                            setState(() => _searchType = val);
+                            _filterVendors(_searchController.text);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 4,
+                        child: TextField(
+                          controller: _searchController,
+                          decoration: InputDecoration(
+                            labelText: 'Enter $_searchType',
+                            border: const OutlineInputBorder(),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      _filterVendors('');
+                                    },
+                                  )
+                                : null,
+                          ),
+                          onChanged: _filterVendors,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // 🧾 Vendor List
+                  Expanded(
+                    child: _filteredVendors.isEmpty
+                        ? const Center(child: Text('No vendors found'))
+                        : ListView.separated(
+                            itemCount: _filteredVendors.length,
+                            separatorBuilder: (_, __) => const Divider(),
+                            itemBuilder: (context, idx) {
+                              final v = _filteredVendors[idx];
+                              return ListTile(
+                                title: Text(v.name),
+                                subtitle: Text('${v.category} • ${v.phone}'),
+                                trailing: widget.adminView
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextButton(
+                                            child: const Text('Edit'),
+                                            onPressed: () async {
+                                              final res =
+                                                  await Navigator.of(
+                                                    context,
+                                                  ).push<bool?>(
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          VendorDetailsScreen(
+                                                            vendor: v,
+                                                            showLogout: true,
+                                                            fromAdminList:
+                                                                widget
+                                                                    .adminView,
+                                                          ),
+                                                    ),
+                                                  );
+                                              if (res == true) {
+                                                _loadVendors();
+                                              }
+                                            },
                                           ),
-                                        ),
-                                      );
-                                  if (res == true) _loadVendors();
-                                },
-                              ),
-                              const SizedBox(width: 8),
-                              TextButton(
-                                child: const Text(
-                                  'Delete',
-                                  style: TextStyle(color: Colors.red),
-                                ),
-                                onPressed: () async {
-                                  final messenger = ScaffoldMessenger.of(
-                                    context,
-                                  );
-                                  final confirm = await showDialog<bool?>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text('Delete vendor?'),
-                                      content: const Text(
-                                        'This will remove the vendor from the database.',
+                                          const SizedBox(width: 8),
+                                          TextButton(
+                                            child: const Text(
+                                              'Delete',
+                                              style: TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                            onPressed: () async {
+                                              final confirm = await showDialog<bool?>(
+                                                context: context,
+                                                builder: (ctx) => AlertDialog(
+                                                  title: const Text(
+                                                    'Delete vendor?',
+                                                  ),
+                                                  content: const Text(
+                                                    'This will remove the vendor from the database.',
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.of(
+                                                            ctx,
+                                                          ).pop(false),
+                                                      child: const Text(
+                                                        'Cancel',
+                                                      ),
+                                                    ),
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.of(
+                                                            ctx,
+                                                          ).pop(true),
+                                                      child: const Text(
+                                                        'Delete',
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                              if (confirm != true) return;
+                                              try {
+                                                await deleteVendor(v.id ?? '');
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Vendor deleted',
+                                                    ),
+                                                  ),
+                                                );
+                                                _loadVendors();
+                                              } catch (e) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      'Delete failed: $e',
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                          ),
+                                        ],
+                                      )
+                                    : TextButton(
+                                        child: const Text('Details'),
+                                        onPressed: () async {
+                                          final res =
+                                              await Navigator.of(
+                                                context,
+                                              ).push<bool?>(
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      VendorDetailsScreen(
+                                                        vendor: v,
+                                                        showLogout: true,
+                                                      ),
+                                                ),
+                                              );
+                                          if (res == true) _loadVendors();
+                                        },
                                       ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(ctx).pop(false),
-                                          child: const Text('Cancel'),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(ctx).pop(true),
-                                          child: const Text('Delete'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  if (confirm != true) return;
-                                  try {
-                                    await deleteVendor(v.id ?? '');
-                                    messenger.showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Vendor deleted'),
-                                      ),
-                                    );
-                                    _loadVendors();
-                                  } catch (e) {
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text('Delete failed: $e'),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                            ],
-                          )
-                        : TextButton(
-                            child: const Text('Details'),
-                            onPressed: () async {
-                              final res = await Navigator.of(context)
-                                  .push<bool?>(
-                                    MaterialPageRoute(
-                                      builder: (_) => VendorDetailsScreen(
-                                        vendor: v,
-                                        showLogout: true,
-                                      ),
-                                    ),
-                                  );
-                              if (res == true) {
-                                // vendor was deleted, refresh list
-                                _loadVendors();
-                              }
+                              );
                             },
                           ),
-                  );
-                },
+                  ),
+                ],
               ),
       ),
     );

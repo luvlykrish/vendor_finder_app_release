@@ -1,7 +1,12 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:lomoven/models/order.dart';
+import 'package:lomoven/services/order_service.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../helpers/whatsapp_helper.dart';
 
 class UtilHelper {
   // This class can be expanded in the future if needed
@@ -192,5 +197,219 @@ class UtilHelper {
         );
       },
     );
+  }
+
+  static List<Widget> buildContactButtons(
+    BuildContext context,
+    Map<String, dynamic> vendor,
+  ) {
+    final List<Widget> buttons = [];
+    final preference = (vendor["orderPreference"] ?? "any")
+        .toString()
+        .toLowerCase();
+
+    void callVendor() async {
+      final Uri uri = Uri(scheme: 'tel', path: vendor["phone"]);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text("Unable to start call")));
+      }
+    }
+
+    Widget callBtn = Expanded(
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.blueAccent,
+          minimumSize: const Size.fromHeight(40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.call),
+        label: const Text("Call"),
+        onPressed: callVendor,
+      ),
+    );
+
+    Widget ordNow = Expanded(
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.green,
+          minimumSize: const Size.fromHeight(40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.chat),
+        label: const Text("Order"),
+        onPressed: () => handleOrderNow(context, vendor),
+      ),
+    );
+
+    Widget msgNow = Expanded(
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.orange,
+          minimumSize: const Size.fromHeight(40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.menu_book),
+        label: const Text("Menu"),
+        onPressed: () async {
+          final vendorName =
+              vendor["name"] ?? vendor["businessName"] ?? "this vendor";
+
+          final proceed = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text("View $vendorName’s Catalog"),
+              content: Text(
+                "You’re about to open $vendorName’s WhatsApp catalog. "
+                "Would you like to proceed to view their menu?",
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text("Proceed"),
+                ),
+              ],
+            ),
+          );
+
+          if (proceed != true) return;
+
+          try {
+            await WhatsAppHelper.launchCatalog(
+              context,
+              vendor["phone"] ?? "",
+              vendorName,
+            );
+          } catch (e) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to open WhatsApp: $e')),
+            );
+          }
+        },
+      ),
+    );
+
+    switch (preference) {
+      case "Call":
+        buttons.add(callBtn);
+        break;
+      case "whatsapp":
+        buttons.addAll([
+          const SizedBox(width: 12),
+          ordNow,
+          const SizedBox(width: 12),
+          msgNow,
+        ]);
+        break;
+      case "any":
+        buttons.addAll([
+          callBtn,
+          const SizedBox(width: 12),
+          ordNow,
+          const SizedBox(width: 12),
+          msgNow,
+        ]);
+        break;
+      default:
+        buttons.addAll([
+          callBtn,
+          const SizedBox(width: 12),
+          ordNow,
+          const SizedBox(width: 12),
+          msgNow,
+        ]);
+    }
+
+    return buttons;
+  }
+}
+
+Future<void> handleOrderNow(
+  BuildContext context,
+  Map<String, dynamic> vendor,
+) async {
+  final prefs = await SharedPreferences.getInstance();
+  final vendorPhone = vendor["phone"] ?? "";
+  final customerPhone = prefs.getString('phone') ?? "";
+  final orderId = OrderService.generateOrderId();
+  if (customerPhone.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Please login first to place an order")),
+    );
+    return;
+  }
+
+  // 1. Generate order ref (not saved yet)
+  final order = Order(
+    id: orderId, // depending on schema
+    customerPhone: customerPhone,
+    vendorPhone: vendorPhone,
+    createdAt: DateTime.now(),
+    status: "pending",
+  );
+
+  // 2. Show confirmation dialog
+  final confirm = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text("Confirm Order"),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("Vendor: ${vendor["businessName"] ?? vendor["name"] ?? ""}"),
+          Text("Vendor Phone: $vendorPhone"),
+          const SizedBox(height: 8),
+          Text(
+            "Order Ref: #$orderId",
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text("Cancel"),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text("Confirm"),
+        ),
+      ],
+    ),
+  );
+
+  if (confirm != true) return;
+
+  try {
+    // 3. Save order
+    final savedOrder = await OrderService.createOrder(order);
+
+    // 4. Open WhatsApp chat
+    await WhatsAppHelper.launchOrderChat(
+      context,
+      phone: vendor["phone"] ?? "",
+      vendorName: vendor["businessName"] ?? vendor["name"] ?? "",
+      orderId: savedOrder.id ?? "",
+      customerName: prefs.getString('name') ?? "",
+    );
+  } catch (e) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text("Failed to create order: $e")));
   }
 }
