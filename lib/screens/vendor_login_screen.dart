@@ -293,6 +293,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       switch (_userType) {
         case "vendor":
           if (vendor.vendorType == "vendor") {
+            await SessionHelper.clearSession();
             await SessionHelper.saveSession(
               vendor.id ?? '',
               vendor.phone,
@@ -316,6 +317,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
 
         case "admin":
           if (vendor.vendorType == "admin") {
+            await SessionHelper.clearSession();
             await SessionHelper.saveSession(
               vendor.id ?? '',
               vendor.phone,
@@ -337,6 +339,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
 
         case "customer":
           if (vendor.vendorType == "customer") {
+            await SessionHelper.clearSession();
             await SessionHelper.saveSession(
               vendor.id ?? '',
               vendor.phone,

@@ -8,6 +8,7 @@ import '../models/category.dart';
 import '../helpers/util_helper.dart';
 import 'user_type_selection_page.dart';
 import '../services/order_service.dart';
+import 'package:geocoding/geocoding.dart';
 
 class CustomerHomeScreen extends StatelessWidget {
   final String phone;
@@ -84,10 +85,12 @@ class _CustomerVendorFinderContentState
   int pageNumber = 1;
   final int pageSize = 5; // Reduced page size to show fewer items per page
   List<dynamic> displayedVendors = [];
+  String? _locationName;
   @override
   void initState() {
     super.initState();
     _initCustomerLocation();
+    _fetchVendors();
   }
 
   List<dynamic> get filteredVendors => vendors;
@@ -102,12 +105,14 @@ class _CustomerVendorFinderContentState
     bool serviceEnabled;
     LocationPermission permission;
 
+    // Check if location services are enabled
     serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       setState(() => isLoading = false);
       return;
     }
 
+    // Check permissions
     permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
@@ -122,13 +127,49 @@ class _CustomerVendorFinderContentState
       return;
     }
 
-    final pos = await Geolocator.getCurrentPosition();
+    // ✅ Get highly accurate current position
+    final pos = await Geolocator.getCurrentPosition(
+      desiredAccuracy: LocationAccuracy.best,
+    );
+
     setState(() {
       customerLat = pos.latitude;
       customerLng = pos.longitude;
     });
 
-    _fetchVendors();
+    // ✅ Reverse geocode to get street + city + state + country
+    try {
+      List<Placemark> placemarks = await placemarkFromCoordinates(
+        pos.latitude,
+        pos.longitude,
+      );
+
+      if (placemarks.isNotEmpty) {
+        final place = placemarks.first;
+        final street = place.street ?? '';
+        final subLocality = place.subLocality ?? '';
+        final city = place.locality ?? '';
+        final state = place.administrativeArea ?? '';
+        final postal = place.postalCode ?? '';
+        final country = place.country ?? '';
+
+        // Combine parts cleanly
+        final parts = [
+          if (street.isNotEmpty) street,
+          if (subLocality.isNotEmpty) subLocality,
+          if (city.isNotEmpty) city,
+          if (state.isNotEmpty) state,
+          if (postal.isNotEmpty) postal,
+          if (country.isNotEmpty) country,
+        ];
+
+        setState(() {
+          _locationName = parts.join(', ');
+        });
+      }
+    } catch (e) {
+      debugPrint("Error fetching location name: $e");
+    }
   }
 
   Future<void> _fetchVendors() async {
@@ -213,9 +254,12 @@ class _CustomerVendorFinderContentState
       body: Column(
         children: [
           Card(
-            margin: const EdgeInsets.all(12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            elevation: 3,
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -223,14 +267,26 @@ class _CustomerVendorFinderContentState
                     "Your Location",
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
-                  if (customerLat != null && customerLng != null)
-                    Text("Lat: $customerLat, Lng: $customerLng"),
-                  if (customerLat == null || customerLng == null)
-                    const Text("Location not available"),
+                  const SizedBox(height: 6),
+                  if (_locationName != null)
+                    Text(
+                      _locationName!,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Lat: ${customerLat?.toStringAsFixed(6) ?? '--'}, "
+                    "Lng: ${customerLng?.toStringAsFixed(6) ?? '--'}",
+                    style: const TextStyle(color: Colors.black54, fontSize: 13),
+                  ),
                 ],
               ),
             ),
           ),
+
           // Filter Box
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

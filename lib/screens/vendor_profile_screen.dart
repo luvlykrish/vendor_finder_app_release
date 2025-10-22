@@ -7,6 +7,7 @@ import '../services/vendor_api.dart';
 import 'user_type_selection_page.dart';
 import 'vendor_details_screen.dart';
 import 'dart:async';
+import 'package:geocoding/geocoding.dart';
 
 class VendorProfileScreen extends StatefulWidget {
   final Vendor vendor;
@@ -29,6 +30,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
   Timer? _liveLocationTimer;
   bool _initializing = true;
   bool _isCheckingIn = false;
+  String? _locationName;
 
   @override
   void initState() {
@@ -68,11 +70,46 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
           'latitude': pos.latitude,
           'longitude': pos.longitude,
         });
+
+        // ✅ Fetch and display full address
+        await _fetchReadableAddress(pos.latitude, pos.longitude);
       }
     } else if (_vendor.latitude != null && _vendor.longitude != null) {
       _locController.text = "${_vendor.latitude}, ${_vendor.longitude}";
+      await _fetchReadableAddress(_vendor.latitude!, _vendor.longitude!);
     }
     setState(() => _initializing = false);
+  }
+
+  Future<void> _fetchReadableAddress(double lat, double lng) async {
+    try {
+      List<Placemark> placemarks = await placemarkFromCoordinates(lat, lng);
+
+      if (placemarks.isNotEmpty) {
+        final p = placemarks.first;
+        final street = p.street ?? '';
+        final subLocality = p.subLocality ?? '';
+        final city = p.locality ?? '';
+        final state = p.administrativeArea ?? '';
+        final postal = p.postalCode ?? '';
+        final country = p.country ?? '';
+
+        final parts = [
+          if (street.isNotEmpty) street,
+          if (subLocality.isNotEmpty) subLocality,
+          if (city.isNotEmpty) city,
+          if (state.isNotEmpty) state,
+          if (postal.isNotEmpty) postal,
+          if (country.isNotEmpty) country,
+        ];
+
+        setState(() {
+          _locationName = parts.join(', ');
+        });
+      }
+    } catch (e) {
+      debugPrint("Error getting address: $e");
+    }
   }
 
   @override
@@ -513,6 +550,16 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                           ],
                         ),
                         const SizedBox(height: 8),
+                        if (_locationName != null) ...[
+                          Text(
+                            _locationName!,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
                         TextField(
                           controller: _locController,
                           readOnly: true,
