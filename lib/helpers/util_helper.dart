@@ -17,6 +17,34 @@ class UtilHelper {
     }
   }
 
+  static Future<void> openMap(BuildContext context, lat, double lng) async {
+    final Uri googleMapsAppUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
+    final Uri googleMapsWebUri = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+    );
+
+    try {
+      // Try to open in Google Maps app first
+      if (await canLaunchUrl(googleMapsAppUri)) {
+        await launchUrl(googleMapsAppUri);
+      }
+      // Fallback to browser
+      else if (await canLaunchUrl(googleMapsWebUri)) {
+        await launchUrl(googleMapsWebUri, mode: LaunchMode.externalApplication);
+      }
+      // If neither works
+      else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Could not open Google Maps")),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Error launching map: $e")));
+    }
+  }
+
   static Future<void> startLocationService() async {
     // 1. Ask for notification permission first
     await ensureNotificationPermission();
@@ -411,16 +439,5 @@ Future<void> handleOrderNow(
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text("Failed to create order: $e")));
-  }
-}
-
-Future<void> openMap(double lat, double lng) async {
-  final Uri googleUrl = Uri.parse(
-    'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
-  );
-  if (await canLaunchUrl(googleUrl)) {
-    await launchUrl(googleUrl, mode: LaunchMode.externalApplication);
-  } else {
-    debugPrint('Could not launch Google Maps');
   }
 }

@@ -582,6 +582,7 @@ class _CustomerVendorFinderContentState
                                                   fontStyle: FontStyle.italic,
                                                 ),
                                               ),
+                                              const SizedBox(width: 6),
                                               IconButton(
                                                 icon: const Icon(
                                                   Icons.map,
@@ -602,7 +603,11 @@ class _CustomerVendorFinderContentState
                                                   );
                                                   if (lat != null &&
                                                       lng != null) {
-                                                    openMap(lat, lng);
+                                                    UtilHelper.openMap(
+                                                      context,
+                                                      lat,
+                                                      lng,
+                                                    );
                                                   } else {
                                                     ScaffoldMessenger.of(
                                                       context,
@@ -615,6 +620,13 @@ class _CustomerVendorFinderContentState
                                                     );
                                                   }
                                                 },
+                                              ),
+                                              const Text(
+                                                "View on Map",
+                                                style: TextStyle(
+                                                  color: Colors.blueAccent,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
                                               ),
                                             ],
                                           ),
