@@ -89,8 +89,15 @@ class _CustomerVendorFinderContentState
   @override
   void initState() {
     super.initState();
-    _initCustomerLocation();
-    _fetchVendors();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _initCustomerLocation();
+
+    if (mounted) {
+      await _fetchVendors();
+    }
   }
 
   List<dynamic> get filteredVendors => vendors;
@@ -197,16 +204,22 @@ class _CustomerVendorFinderContentState
           final lat = double.tryParse(vendor["latitude"]?.toString() ?? "");
           final lng = double.tryParse(vendor["longitude"]?.toString() ?? "");
           if (lat != null && lng != null) {
-            final distanceKm = UtilHelper.haversineDistance(
-              customerLat!,
-              customerLng!,
-              lat,
-              lng,
-            );
-            vendor["distanceKm"] = distanceKm;
-            //debugPrint("✅ Vendor: ${vendor["businessName"] ?? vendor["name"]}, ""Lat=$lat, Lng=$lng, Dist=$distanceKm km",);
+            try {
+              final distanceKm = UtilHelper.haversineDistance(
+                customerLat!,
+                customerLng!,
+                lat,
+                lng,
+              );
+              vendor["distanceKm"] = distanceKm;
+            } catch (e) {
+              debugPrint(
+                "⚠️ Distance calc failed for ${vendor["businessName"]}: $e",
+              );
+              vendor["distanceKm"] = null;
+            }
           } else {
-            //debugPrint("⚠️ Vendor missing lat/lng: ${vendor["businessName"]}");
+            vendor["distanceKm"] = null;
           }
         }
 
@@ -246,7 +259,12 @@ class _CustomerVendorFinderContentState
 
     if (customerLat == null || customerLng == null) {
       return const Scaffold(
-        body: Center(child: Text("Location not available")),
+        body: Center(
+          child: Text(
+            "Fetching your location... Please ensure GPS is enabled.",
+            style: TextStyle(fontSize: 16, color: Colors.black54),
+          ),
+        ),
       );
     }
 
@@ -556,11 +574,49 @@ class _CustomerVendorFinderContentState
                                           ),
 
                                         if (vendor["distanceKm"] != null)
-                                          Text(
-                                            "📏 Distance: ${_formatDistance(vendor["distanceKm"])}",
-                                            style: const TextStyle(
-                                              fontStyle: FontStyle.italic,
-                                            ),
+                                          Row(
+                                            children: [
+                                              Text(
+                                                "📏 ${_formatDistance(vendor["distanceKm"])}",
+                                                style: const TextStyle(
+                                                  fontStyle: FontStyle.italic,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.map,
+                                                  color: Colors.blueAccent,
+                                                  size: 22,
+                                                ),
+                                                tooltip: "View vendor on map",
+                                                onPressed: () {
+                                                  final lat = double.tryParse(
+                                                    vendor["latitude"]
+                                                            ?.toString() ??
+                                                        "",
+                                                  );
+                                                  final lng = double.tryParse(
+                                                    vendor["longitude"]
+                                                            ?.toString() ??
+                                                        "",
+                                                  );
+                                                  if (lat != null &&
+                                                      lng != null) {
+                                                    openMap(lat, lng);
+                                                  } else {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                          "Vendor location not available",
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                              ),
+                                            ],
                                           ),
                                       ],
                                     ),

@@ -413,3 +413,14 @@ Future<void> handleOrderNow(
     ).showSnackBar(SnackBar(content: Text("Failed to create order: $e")));
   }
 }
+
+Future<void> openMap(double lat, double lng) async {
+  final Uri googleUrl = Uri.parse(
+    'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+  );
+  if (await canLaunchUrl(googleUrl)) {
+    await launchUrl(googleUrl, mode: LaunchMode.externalApplication);
+  } else {
+    debugPrint('Could not launch Google Maps');
+  }
+}

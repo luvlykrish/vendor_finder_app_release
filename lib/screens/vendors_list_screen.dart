@@ -105,7 +105,7 @@ class _VendorsListScreenState extends State<VendorsListScreen> {
                       Expanded(
                         flex: 2,
                         child: DropdownButtonFormField<String>(
-                          value: _searchType,
+                          initialValue: _searchType,
                           decoration: const InputDecoration(
                             labelText: 'Search by',
                             border: OutlineInputBorder(),
