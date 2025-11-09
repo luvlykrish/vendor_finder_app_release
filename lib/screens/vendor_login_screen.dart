@@ -8,6 +8,7 @@ import 'vendor_profile_screen.dart';
 import 'admin_home_screen.dart';
 import '../models/user_type.dart';
 import 'vendor_registration_screen.dart';
+import 'customer_registration_screen.dart';
 import 'customer_profile_screen.dart';
 import '../helpers/otp_helper.dart'; // <-- your helper
 import '../helpers/session_helper.dart';
@@ -92,7 +93,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
         } else if (_userType == "customer") {
           navigator.push(
             MaterialPageRoute(
-              builder: (_) => CustomerProfileScreen(phone: rawPhone),
+              builder: (_) => CustomerRegistrationScreen(phone: rawPhone),
             ),
           );
         } else {
