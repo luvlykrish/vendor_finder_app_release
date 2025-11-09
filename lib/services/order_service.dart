@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import '../models/order.dart';
+import '../config.dart';
 
-const String backendBase =
-    'https://mac-draughtier-nonmyopically.ngrok-free.app';
+final String backendBase = AppConfig.baseUrl;
 
 class OrderService {
   /// Generate unique Lomoven order ID

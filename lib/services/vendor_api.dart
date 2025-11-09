@@ -4,11 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/vendor.dart';
 import '../helpers/session_helper.dart';
+import '../config.dart';
 
-// Change this to your PC LAN IP when testing on a physical device
-// const String backendBase = 'http://10.0.2.2:8080';
-const String backendBase =
-    'https://mac-draughtier-nonmyopically.ngrok-free.app';
+final String backendBase = AppConfig.baseUrl;
 
 // ---------- Utility to decode JSON off main thread ----------
 Future<dynamic> _parseJson(String body) async {
