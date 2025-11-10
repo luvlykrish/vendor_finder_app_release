@@ -1,6 +1,6 @@
 class AppConfig {
   static const String devBaseUrl =
-      "https://mac-draughtier-nonmyopically.ngrok-free.app"; // For Android emulator (localhost)
+      "https://vendor-finder.onrender.com"; // For Android emulator (localhost)
   static const String prodBaseUrl =
       "https://vendor-finder.onrender.com"; // Your Render API
 

@@ -39,21 +39,12 @@ class _CustomerRegistrationScreenState
     super.dispose();
   }
 
-  // Instantiate your helper (replace with real credentials)
-  final OtpHelper _otpHelper = OtpHelper(
-    widgetId: '356974736a7a343432393638',
-    tokenAuth: '470043T6QhcxFaleC68cefca5P1',
-  );
-
   // ----------------- OTP Methods -----------------
   Future<void> _sendOtp() async {
     setState(() => _isLoading = true);
 
     try {
-      final response = await _otpHelper.sendOTP(
-        identifier: '91${widget.phone}',
-        context: context,
-      );
+      final response = await OtpHelper.sendOTP('91${widget.phone}');
 
       if (response != null && response['type'] == 'success') {
         // Extract reqId
@@ -108,10 +99,7 @@ class _CustomerRegistrationScreenState
     }
     setState(() => _isLoading = true);
     try {
-      final response = await _otpHelper.resendOTP(
-        reqId: _reqId,
-        context: context,
-      );
+      final response = await OtpHelper.sendOTP('91${widget.phone}');
       if (response != null && response['type'] == 'success') {
         setState(() => _resendSeconds = 60);
         _startResendTimer();
@@ -156,10 +144,9 @@ class _CustomerRegistrationScreenState
 
     setState(() => _isLoading = true);
     try {
-      final verified = await _otpHelper.verifyOTP(
-        reqId: _reqId,
-        otp: _otpController.text.trim(),
-        context: context,
+      final verified = await OtpHelper.verifyOTP(
+        '91${widget.phone}',
+        _otpController.text.trim(),
       );
 
       if (verified != null && verified['type'] == 'success' && mounted) {

@@ -33,12 +33,6 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
   Timer? _timer;
   String _reqId = "";
 
-  // Instantiate your helper (replace with real credentials)
-  final OtpHelper _otpHelper = OtpHelper(
-    widgetId: '356974736a7a343432393638',
-    tokenAuth: '470043T6QhcxFaleC68cefca5P1',
-  );
-
   @override
   void initState() {
     super.initState();
@@ -110,10 +104,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       }
 
       // 2) Number exists -> call helper (note named params)
-      final response = await _otpHelper.sendOTP(
-        identifier: '91$rawPhone',
-        context: context,
-      );
+      final response = await OtpHelper.sendOTP('91$rawPhone');
 
       if (response != null && response['type'] == 'success') {
         if (response.containsKey('access-token') ||
@@ -187,11 +178,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
 
     setState(() => _loading = true);
     try {
-      final response = await _otpHelper.verifyOTP(
-        reqId: _reqId,
-        otp: otp,
-        context: context,
-      );
+      final response = await OtpHelper.verifyOTP('91$widget.phone', otp);
 
       if (response != null && response['type'] == 'success') {
         final seen = await OnboardingManager.hasSeenOnboarding();
@@ -249,10 +236,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     }
     setState(() => _loading = true);
     try {
-      final response = await _otpHelper.resendOTP(
-        reqId: _reqId,
-        context: context,
-      );
+      final response = await OtpHelper.sendOTP('91$widget.phone');
       if (response != null && response['type'] == 'success') {
         setState(() {
           _resendSeconds = 60;
