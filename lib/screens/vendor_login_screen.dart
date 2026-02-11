@@ -111,14 +111,10 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
             response.containsKey('accessToken')) {
           await _proceedLogin();
         } else {
-          String reqId = '';
-          if (response['message'] is String &&
-              (response['message'] as String).isNotEmpty) {
-            reqId = response['message'];
-          } else if (response['data'] != null &&
-              response['data']['reqId'] != null) {
-            reqId = response['data']['reqId'];
-          }
+          // Extract request_id from MSG91 response
+          String reqId = response['request_id'] ?? '';
+          debugPrint('📝 Extracted Request ID: $reqId');
+
           setState(() {
             _reqId = reqId;
             _otpSent = true;
@@ -176,31 +172,43 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       return;
     }
 
+    // Use the same phone value as in _sendOtpMsg91
+    String rawPhone = _phoneController.text.trim();
+    if (rawPhone.startsWith('+91')) rawPhone = rawPhone.substring(3);
+
     setState(() => _loading = true);
     try {
-      final response = await OtpHelper.verifyOTP('91$widget.phone', otp);
+      debugPrint('🔐 Verifying OTP with Request ID: $_reqId');
+      final response = await OtpHelper.verifyOTP('91$rawPhone', otp, _reqId);
 
       if (response != null && response['type'] == 'success') {
-        final seen = await OnboardingManager.hasSeenOnboarding();
-
-        if (!seen) {
-          // Show onboarding only first time
-          Navigator.of(context)
-              .push(
-                MaterialPageRoute(
-                  builder: (_) => OnboardingSplash(
-                    userType: _userType == "vendor" ? "vendor" : "customer",
-                  ),
-                ),
-              )
-              .then((_) async {
-                await OnboardingManager.setOnboardingSeen(); // mark as shown
-                await _proceedLogin(); // 👉 proceed login only after closing splash
-              });
+        // Admin should skip onboarding splash entirely
+        if (_userType == "admin") {
+          await _proceedLogin();
         } else {
-          await _proceedLogin(); // If already seen, just login
+          final seen = await OnboardingManager.hasSeenOnboarding();
+
+          if (!seen) {
+            // Show onboarding only first time for vendor/customer
+            Navigator.of(context)
+                .push(
+                  MaterialPageRoute(
+                    builder: (_) => OnboardingSplash(
+                      userType:
+                          _userType, // This will be "vendor" or "customer"
+                    ),
+                  ),
+                )
+                .then((_) async {
+                  await OnboardingManager.setOnboardingSeen(); // mark as shown
+                  await _proceedLogin(); // 👉 proceed login only after closing splash
+                });
+          } else {
+            await _proceedLogin(); // If already seen, just login
+          }
         }
       } else {
+        await SessionHelper.clearSession();
         messenger.showSnackBar(
           const SnackBar(
             content: Text('OTP verification failed'),
@@ -209,6 +217,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
         );
       }
     } catch (e, st) {
+      await SessionHelper.clearSession();
       debugPrint('verifyOTP error: $e\n$st');
       messenger.showSnackBar(
         SnackBar(
@@ -238,7 +247,12 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     try {
       final response = await OtpHelper.sendOTP('91$widget.phone');
       if (response != null && response['type'] == 'success') {
+        // Update request_id on resend
+        String reqId = response['request_id'] ?? '';
+        debugPrint('📝 New Request ID on Resend: $reqId');
+
         setState(() {
+          _reqId = reqId;
           _resendSeconds = 60;
         });
         _startResendTimer();
@@ -275,6 +289,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
       debugPrint(
         "user type ----- : $_userType, vendor type: ${vendor.vendorType}",
       );
+      // Only save session if vendorType matches login type
       switch (_userType) {
         case "vendor":
           if (vendor.vendorType == "vendor") {
@@ -291,6 +306,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
               ),
             );
           } else {
+            await SessionHelper.clearSession();
             messenger.showSnackBar(
               const SnackBar(
                 content: Text("This number is not registered as Vendor"),
@@ -313,6 +329,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
               MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
             );
           } else {
+            await SessionHelper.clearSession();
             messenger.showSnackBar(
               const SnackBar(
                 content: Text("This number is not registered as Admin"),

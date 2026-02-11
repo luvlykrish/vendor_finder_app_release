@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
+import '../helpers/session_helper.dart';
+import 'user_type_selection_page.dart';
 
 class MapPickerScreen extends StatefulWidget {
   const MapPickerScreen({super.key});
@@ -155,6 +157,20 @@ class _MapPickerScreenState extends State<MapPickerScreen>
                   icon: const Icon(Icons.my_location),
                   onPressed: _getCurrentLocation,
                 ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.logout),
+                tooltip: 'Logout',
+                onPressed: () async {
+                  await SessionHelper.clearSession();
+                  if (!context.mounted) return;
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (_) => const UserTypeSelectionPage(),
+                    ),
+                    (route) => false,
+                  );
+                },
               ),
             ],
           ),

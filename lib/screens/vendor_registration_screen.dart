@@ -58,14 +58,9 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
       final response = await OtpHelper.sendOTP('91${widget.phone}');
 
       if (response != null && response['type'] == 'success') {
-        // Extract reqId
-        String reqId = '';
-        if (response['message'] is String) {
-          reqId = response['message'];
-        } else if (response['data'] != null &&
-            response['data']['reqId'] != null) {
-          reqId = response['data']['reqId'];
-        }
+        // Extract request_id from MSG91 response
+        String reqId = response['request_id'] ?? '';
+        debugPrint('📝 Extracted Request ID: $reqId');
 
         setState(() {
           _reqId = reqId;
@@ -97,9 +92,11 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
     }
     setState(() => _isLoading = true);
     try {
+      debugPrint('🔐 Verifying OTP with Request ID: $_reqId');
       final response = await OtpHelper.verifyOTP(
         '91${widget.phone}',
         _otpController.text.trim(),
+        _reqId,
       );
       if (response != null && response['type'] == 'success') {
         setState(() => _otpVerified = true);
@@ -128,7 +125,14 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
     try {
       final response = await OtpHelper.sendOTP('91${widget.phone}');
       if (response != null && response['type'] == 'success') {
-        setState(() => _resendSeconds = 60);
+        // Update request_id on resend
+        String reqId = response['request_id'] ?? '';
+        debugPrint('📝 New Request ID on Resend: $reqId');
+
+        setState(() {
+          _reqId = reqId;
+          _resendSeconds = 60;
+        });
         _startResendTimer();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

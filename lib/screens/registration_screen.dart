@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import '../models/vendor.dart';
 import '../models/category.dart';
 import '../services/vendor_api.dart';
+import '../helpers/session_helper.dart';
 import 'map_picker_screen.dart';
 import 'vendors_list_screen.dart';
 import 'vendor_details_screen.dart';
+import 'user_type_selection_page.dart';
 
 class RegistrationScreen extends StatefulWidget {
   final String? initialPhone;
@@ -142,6 +144,19 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 MaterialPageRoute(builder: (_) => const VendorsListScreen()),
               ),
             ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await SessionHelper.clearSession();
+              if (!context.mounted) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (_) => const UserTypeSelectionPage(),
+                ),
+                (route) => false,
+              );
+            },
+          ),
         ],
       ),
       body: SingleChildScrollView(

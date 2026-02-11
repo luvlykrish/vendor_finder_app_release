@@ -83,7 +83,7 @@ class _CustomerVendorFinderContentState
   final categories = Category.predefined();
   Category? selectedCategory;
   int pageNumber = 1;
-  final int pageSize = 5; // Reduced page size to show fewer items per page
+  final int pageSize = 15; // Items per page
   List<dynamic> displayedVendors = [];
   String? _locationName;
   @override
@@ -104,8 +104,17 @@ class _CustomerVendorFinderContentState
 
   List<dynamic> get paginatedVendors {
     final filtered = filteredVendors;
-    final endIndex = (pageNumber * pageSize).clamp(0, filtered.length);
-    return filtered.take(endIndex).toList();
+    final startIndex = (pageNumber - 1) * pageSize;
+    final endIndex = (startIndex + pageSize).clamp(0, filtered.length);
+    return filtered.sublist(startIndex.clamp(0, filtered.length), endIndex);
+  }
+
+  int get totalPages => (filteredVendors.length / pageSize).ceil();
+
+  void goToPage(int page) {
+    setState(() {
+      pageNumber = page.clamp(1, totalPages.clamp(1, 999));
+    });
   }
 
   Future<void> _initCustomerLocation() async {
@@ -491,19 +500,8 @@ class _CustomerVendorFinderContentState
             child: paginatedVendors.isEmpty
                 ? const Center(child: Text("No vendors found"))
                 : ListView.builder(
-                    itemCount: paginatedVendors.length + 1,
+                    itemCount: paginatedVendors.length,
                     itemBuilder: (context, index) {
-                      if (index == paginatedVendors.length &&
-                          paginatedVendors.length < filteredVendors.length) {
-                        return TextButton(
-                          onPressed: () => setState(() => pageNumber++),
-                          child: const Text('Load More'),
-                        );
-                      }
-                      if (index >= paginatedVendors.length) {
-                        return const SizedBox.shrink();
-                      }
-
                       final vendor = paginatedVendors[index];
                       final bool isAvailable = vendor["available"] == true;
                       final bool homeDelivery = vendor["homeDelivery"] == true;
@@ -673,6 +671,86 @@ class _CustomerVendorFinderContentState
                     },
                   ),
           ),
+
+          // Pagination Controls
+          if (filteredVendors.isNotEmpty && totalPages > 1)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.grey.shade300,
+                    blurRadius: 4,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // Page info
+                  Text(
+                    'Page $pageNumber of $totalPages',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey.shade700,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+
+                  // Page controls
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Previous button
+                      IconButton(
+                        icon: const Icon(Icons.chevron_left, size: 20),
+                        onPressed: pageNumber > 1
+                            ? () => goToPage(pageNumber - 1)
+                            : null,
+                        color: Colors.orange,
+                        padding: const EdgeInsets.all(8),
+                        constraints: const BoxConstraints(),
+                      ),
+
+                      // Page number display
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.orange.shade200),
+                        ),
+                        child: Text(
+                          '$pageNumber',
+                          style: TextStyle(
+                            color: Colors.orange.shade700,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+
+                      // Next button
+                      IconButton(
+                        icon: const Icon(Icons.chevron_right, size: 20),
+                        onPressed: pageNumber < totalPages
+                            ? () => goToPage(pageNumber + 1)
+                            : null,
+                        color: Colors.orange,
+                        padding: const EdgeInsets.all(8),
+                        constraints: const BoxConstraints(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

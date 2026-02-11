@@ -17,6 +17,17 @@ class UtilHelper {
     }
   }
 
+  static String cleanPhoneNumber(String phone) {
+    // Remove '91' or '+91' prefix if present
+    String cleanPhone = phone;
+    if (cleanPhone.startsWith('+91')) {
+      cleanPhone = cleanPhone.substring(3);
+    } else if (cleanPhone.startsWith('91') && cleanPhone.length > 10) {
+      cleanPhone = cleanPhone.substring(2);
+    }
+    return cleanPhone;
+  }
+
   static Future<void> openMap(BuildContext context, lat, double lng) async {
     final Uri googleMapsAppUri = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
     final Uri googleMapsWebUri = Uri.parse(

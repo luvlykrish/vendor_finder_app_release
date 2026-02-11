@@ -47,14 +47,9 @@ class _CustomerRegistrationScreenState
       final response = await OtpHelper.sendOTP('91${widget.phone}');
 
       if (response != null && response['type'] == 'success') {
-        // Extract reqId
-        String reqId = '';
-        if (response['message'] is String) {
-          reqId = response['message'];
-        } else if (response['data'] != null &&
-            response['data']['reqId'] != null) {
-          reqId = response['data']['reqId'];
-        }
+        // Extract request_id from MSG91 response
+        String reqId = response['request_id'] ?? '';
+        debugPrint('📝 Extracted Request ID: $reqId');
 
         setState(() {
           _reqId = reqId;
@@ -101,7 +96,14 @@ class _CustomerRegistrationScreenState
     try {
       final response = await OtpHelper.sendOTP('91${widget.phone}');
       if (response != null && response['type'] == 'success') {
-        setState(() => _resendSeconds = 60);
+        // Update request_id on resend
+        String reqId = response['request_id'] ?? '';
+        debugPrint('📝 New Request ID on Resend: $reqId');
+
+        setState(() {
+          _reqId = reqId;
+          _resendSeconds = 60;
+        });
         _startResendTimer();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -144,9 +146,11 @@ class _CustomerRegistrationScreenState
 
     setState(() => _isLoading = true);
     try {
+      debugPrint('🔐 Verifying OTP with Request ID: $_reqId');
       final verified = await OtpHelper.verifyOTP(
         '91${widget.phone}',
         _otpController.text.trim(),
+        _reqId,
       );
 
       if (verified != null && verified['type'] == 'success' && mounted) {
@@ -155,6 +159,7 @@ class _CustomerRegistrationScreenState
         await prefs.setBool('customer_otp_verified', true);
         return true;
       } else {
+        await SessionHelper.clearSession();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -166,6 +171,7 @@ class _CustomerRegistrationScreenState
         return false;
       }
     } catch (e) {
+      await SessionHelper.clearSession();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

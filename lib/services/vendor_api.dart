@@ -60,7 +60,6 @@ Future<Vendor> getVendorByPhone(String phone) async {
 
   // Case 1: API returns a single vendor object
   if (body is Map<String, dynamic>) {
-    await SessionHelper.saveUserDetails(body);
     return Vendor.fromJson(body);
   }
 

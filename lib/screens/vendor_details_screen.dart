@@ -5,6 +5,7 @@ import '../services/vendor_api.dart';
 import '../helpers/whatsapp_helper.dart';
 import 'user_type_selection_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 class VendorDetailsScreen extends StatefulWidget {
   final Vendor vendor;
@@ -96,9 +97,22 @@ class _VendorDetailsScreenState extends State<VendorDetailsScreen> {
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 40,
-                      child: Icon(Icons.store, size: 40),
+                      backgroundColor: Colors.orange.shade100,
+                      backgroundImage:
+                          vendor.photoUrl != null && vendor.photoUrl!.isNotEmpty
+                          ? MemoryImage(
+                              base64Decode(vendor.photoUrl!.split(',')[1]),
+                            )
+                          : null,
+                      child: vendor.photoUrl == null || vendor.photoUrl!.isEmpty
+                          ? const Icon(
+                              Icons.store,
+                              size: 40,
+                              color: Colors.orange,
+                            )
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     Text(
