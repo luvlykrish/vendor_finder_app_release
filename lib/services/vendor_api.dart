@@ -136,12 +136,6 @@ Future<Vendor> updateVendor(String id, Map<String, dynamic> patch) async {
   throw Exception('Invalid update response: ${res.body}');
 }
 
-// ---------- Simulate OTP (for testing only) ----------
-Future<bool> simulateSendOtp(String phone) async {
-  await Future.delayed(const Duration(seconds: 1));
-  return true;
-}
-
 // ---------- DELETE vendor ----------
 Future<void> deleteVendor(String id) async {
   final uri = Uri.parse('$backendBase/api/vendors/$id');

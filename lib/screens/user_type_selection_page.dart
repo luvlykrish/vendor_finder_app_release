@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'vendor_login_screen.dart';
 import '../models/user_type.dart';
@@ -115,15 +116,17 @@ class UserTypeSelectionPage extends StatelessWidget {
                           icon: Icons.store,
                           color: const Color(0xFF48BB78),
                         ),
-                        const SizedBox(height: 15),
-                        _buildCenteredCard(
-                          context,
-                          userType: UserType.admin,
-                          title: 'Admin',
-                          subtitle: 'Platform administration',
-                          icon: Icons.admin_panel_settings,
-                          color: const Color(0xFFED8936),
-                        ),
+                        if (!kReleaseMode) ...[
+                          const SizedBox(height: 15),
+                          _buildCenteredCard(
+                            context,
+                            userType: UserType.admin,
+                            title: 'Admin',
+                            subtitle: 'Platform administration',
+                            icon: Icons.admin_panel_settings,
+                            color: const Color(0xFFED8936),
+                          ),
+                        ],
                       ],
                     ),
                   ),

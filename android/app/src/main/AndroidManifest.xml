@@ -47,12 +47,9 @@
             <data android:scheme="geo" />
         </intent>
     </queries>
-    <!-- Required location permissions -->
+    <!-- Location permissions - foreground only (used when app is open) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Optional: background location -->
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
 
 </manifest>
