@@ -43,7 +43,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
     _available = _vendor.available ?? false;
     _homeDelivery = _vendor.homeDelivery ?? false;
     SessionHelper.saveSession(
-      _vendor.id.toString(),
+      _vendor.id ?? 'unknown',
       _vendor.phone,
       "vendor",
       _vendor.name,
@@ -430,7 +430,9 @@ class _VendorProfileScreenState extends State<VendorProfileScreen>
                                     _vendor.photoUrl!.isNotEmpty
                                 ? MemoryImage(
                                     base64Decode(
-                                      _vendor.photoUrl!.split(',')[1],
+                                      _vendor.photoUrl!.contains(',')
+                                          ? _vendor.photoUrl!.split(',')[1]
+                                          : _vendor.photoUrl!,
                                     ),
                                   )
                                 : null,

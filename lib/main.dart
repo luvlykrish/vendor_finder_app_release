@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/splash_screen.dart';
-import '../helpers/util_helper.dart';
+import 'helpers/util_helper.dart';
+import 'helpers/responsive_helper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,7 +62,22 @@ class VendorFinderApp extends StatelessWidget {
           contentTextStyle: TextStyle(color: Colors.white),
         ),
       ),
-      home: const SplashScreen(), // <-- now imports from separate file
+      home: ResponsiveInitializer(child: const SplashScreen()),
     );
+  }
+}
+
+/// ✅ ResponsiveInitializer - Initializes ResponsiveHelper on app start
+class ResponsiveInitializer extends StatelessWidget {
+  final Widget child;
+
+  const ResponsiveInitializer({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    // Initialize ResponsiveHelper with screen dimensions
+    ResponsiveHelper.init(MediaQuery.of(context));
+
+    return child;
   }
 }

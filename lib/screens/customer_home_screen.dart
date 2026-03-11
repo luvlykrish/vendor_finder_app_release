@@ -72,6 +72,7 @@ class _CustomerVendorFinderContentState
   bool isRangeFilterEnabled =
       false; // New flag to enable/disable range filtering
   bool filterHomeDeliveryOnly = false;
+  bool isFilterExpanded = false; // ✅ NEW: Track filter expansion state
   String? filterCategory;
   String filterBusinessText = '';
   double? customerLat;
@@ -314,183 +315,219 @@ class _CustomerVendorFinderContentState
             ),
           ),
 
-          // Filter Box
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // ✅ COLLAPSIBLE FILTER SECTION
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            elevation: 2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: ExpansionTile(
+              initiallyExpanded: isFilterExpanded,
+              onExpansionChanged: (expanded) {
+                setState(() {
+                  isFilterExpanded = expanded;
+                });
+              },
+              title: const Text(
+                "🔍 Filters",
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
               children: [
-                // ✅ Card with Available and Home Delivery switches
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Available Only
-                        Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // ✅ Card with Available and Home Delivery switches
+                      Card(
+                        elevation: 1,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Switch(
-                                value: filterAvailableOnly,
-                                onChanged: (val) {
-                                  setState(() {
-                                    filterAvailableOnly = val;
-                                    pageNumber = 1;
-                                  });
-                                  _fetchVendors();
-                                },
-                                materialTapTargetSize: MaterialTapTargetSize
-                                    .shrinkWrap, // smaller switch
-                              ),
-                              const SizedBox(width: 4),
+                              // Available Only
                               Flexible(
-                                child: Text(
-                                  'Available',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 14),
+                                child: Row(
+                                  children: [
+                                    Switch(
+                                      value: filterAvailableOnly,
+                                      onChanged: (val) {
+                                        setState(() {
+                                          filterAvailableOnly = val;
+                                          pageNumber = 1;
+                                        });
+                                        _fetchVendors();
+                                      },
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'Available',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 14),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              // Home Delivery Only
+                              Flexible(
+                                child: Row(
+                                  children: [
+                                    Switch(
+                                      value: filterHomeDeliveryOnly,
+                                      onChanged: (val) {
+                                        setState(() {
+                                          filterHomeDeliveryOnly = val;
+                                          pageNumber = 1;
+                                        });
+                                        _fetchVendors();
+                                      },
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'Delivery',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 14),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
+                      ),
 
-                        // Home Delivery Only
-                        Flexible(
-                          child: Row(
-                            children: [
-                              Switch(
-                                value: filterHomeDeliveryOnly,
-                                onChanged: (val) {
-                                  setState(() {
-                                    filterHomeDeliveryOnly = val;
-                                    pageNumber = 1;
-                                  });
-                                  _fetchVendors();
-                                },
-                                materialTapTargetSize: MaterialTapTargetSize
-                                    .shrinkWrap, // smaller switch
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  'Home Delivery',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                              ),
-                            ],
-                          ),
+                      const SizedBox(height: 12),
+
+                      // Category dropdown
+                      DropdownButtonFormField<Category>(
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // Category dropdown
-                DropdownButtonFormField<Category>(
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  initialValue: selectedCategory,
-                  items: categories
-                      .map(
-                        (cat) => DropdownMenuItem<Category>(
-                          value: cat,
-                          child: Text(cat.name),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (Category? newCat) {
-                    setState(() {
-                      selectedCategory = newCat;
-                      pageNumber = 1;
-                    });
-                    _fetchVendors();
-                  },
-                ),
-
-                // Search Business
-                TextField(
-                  decoration: const InputDecoration(
-                    labelText: 'Search Business',
-                  ),
-                  onChanged: (val) {
-                    setState(() {
-                      filterBusinessText = val;
-                      pageNumber = 1;
-                    });
-                    _fetchVendors();
-                  },
-                ),
-
-                // Range filter
-                Row(
-                  children: [
-                    Expanded(
-                      child: CheckboxListTile(
-                        title: const Text('Enable Map Range Filter'),
-                        value: isRangeFilterEnabled,
-                        onChanged: (bool? value) {
+                        initialValue: selectedCategory,
+                        items: categories
+                            .map(
+                              (cat) => DropdownMenuItem<Category>(
+                                value: cat,
+                                child: Text(cat.name),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (Category? newCat) {
                           setState(() {
-                            isRangeFilterEnabled = value ?? false;
+                            selectedCategory = newCat;
                             pageNumber = 1;
                           });
                           _fetchVendors();
                         },
                       ),
-                    ),
-                  ],
-                ),
-                if (isRangeFilterEnabled)
-                  Row(
-                    children: [
-                      const Text('Range (km):'),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            RangeSlider(
-                              values: RangeValues(
-                                filterRange.start.clamp(0.0, 50.0),
-                                filterRange.end.clamp(filterRange.start, 50.0),
-                              ),
-                              min: 0.0,
-                              max: 50.0,
-                              divisions: 50,
-                              labels: RangeLabels(
-                                '${filterRange.start.toStringAsFixed(1)} km',
-                                '${filterRange.end.toStringAsFixed(1)} km',
-                              ),
-                              onChanged: (RangeValues values) {
+
+                      const SizedBox(height: 12),
+
+                      // Search Business
+                      TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'Search Business',
+                        ),
+                        onChanged: (val) {
+                          setState(() {
+                            filterBusinessText = val;
+                            pageNumber = 1;
+                          });
+                          _fetchVendors();
+                        },
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Range filter
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CheckboxListTile(
+                              title: const Text('Enable Range Filter'),
+                              value: isRangeFilterEnabled,
+                              onChanged: (bool? value) {
                                 setState(() {
-                                  double start = values.start;
-                                  double end = values.end;
-
-                                  start = start.clamp(0.0, 50.0);
-                                  end = end.clamp(start, 50.0);
-
-                                  filterRange = RangeValues(start, end);
+                                  isRangeFilterEnabled = value ?? false;
                                   pageNumber = 1;
                                 });
                                 _fetchVendors();
                               },
                             ),
-                            Text(
-                              'Distance: ${filterRange.start.toStringAsFixed(1)} - ${filterRange.end.toStringAsFixed(1)} km',
-                              style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      if (isRangeFilterEnabled)
+                        Row(
+                          children: [
+                            const Text('Range (km):'),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  RangeSlider(
+                                    values: RangeValues(
+                                      filterRange.start.clamp(0.0, 50.0),
+                                      filterRange.end.clamp(
+                                        filterRange.start,
+                                        50.0,
+                                      ),
+                                    ),
+                                    min: 0.0,
+                                    max: 50.0,
+                                    divisions: 50,
+                                    labels: RangeLabels(
+                                      '${filterRange.start.toStringAsFixed(1)} km',
+                                      '${filterRange.end.toStringAsFixed(1)} km',
+                                    ),
+                                    onChanged: (RangeValues values) {
+                                      setState(() {
+                                        double start = values.start;
+                                        double end = values.end;
+
+                                        start = start.clamp(0.0, 50.0);
+                                        end = end.clamp(start, 50.0);
+
+                                        filterRange = RangeValues(start, end);
+                                        pageNumber = 1;
+                                      });
+                                      _fetchVendors();
+                                    },
+                                  ),
+                                  Text(
+                                    'Distance: ${filterRange.start.toStringAsFixed(1)} - ${filterRange.end.toStringAsFixed(1)} km',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ),
+                      const SizedBox(height: 8),
                     ],
                   ),
+                ),
               ],
             ),
           ),

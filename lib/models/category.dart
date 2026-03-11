@@ -4,9 +4,14 @@ class Category {
 
   Category({this.id, required this.name});
 
-  // Factory for predefined list
+  // All categories including "Any" - for search/filter
   static List<Category> predefined() => [
     Category(id: null, name: 'Any'),
+    ...registrationCategories(),
+  ];
+
+  // Categories for vendor registration (without "Any")
+  static List<Category> registrationCategories() => [
     Category(id: 'electronics', name: 'Electronics'),
     Category(id: 'repair', name: 'Repair & Services'),
     Category(id: 'accessories', name: 'Accessories'),

@@ -46,54 +46,51 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text("Welcome ${name ?? ''}"),
-          automaticallyImplyLeading: false,
-          actions: [
-            IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(44),
-            child: Container(
-              alignment: Alignment.center,
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade50,
+    return Scaffold(
+      appBar: AppBar(
+        title: Text("Welcome ${name ?? ''}"),
+        automaticallyImplyLeading: false,
+        actions: [
+          IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Container(
+            alignment: Alignment.center,
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.orange,
+              labelStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+              indicator: BoxDecoration(
+                color: Colors.orange,
                 borderRadius: BorderRadius.circular(30),
               ),
-              child: TabBar(
-                controller: _tabController,
-                labelColor: Colors.white,
-                unselectedLabelColor: Colors.orange,
-                labelStyle: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-                indicator: BoxDecoration(
-                  color: Colors.orange,
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                indicatorSize: TabBarIndicatorSize.tab,
-                tabs: const [
-                  Tab(text: 'Vendor Finder'),
-                  Tab(text: 'Profile'),
-                ],
-              ),
+              indicatorSize: TabBarIndicatorSize.tab,
+              tabs: const [
+                Tab(text: 'Vendor Finder'),
+                Tab(text: 'Profile'),
+              ],
             ),
           ),
         ),
-        body: TabBarView(
-          controller: _tabController,
-          physics: const BouncingScrollPhysics(),
-          children: [
-            CustomerHomeScreen(phone: widget.phone, showAppBar: false),
-            CustomerDetailsScreen(phone: widget.phone),
-          ],
-        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        physics: const BouncingScrollPhysics(),
+        children: [
+          CustomerHomeScreen(phone: widget.phone, showAppBar: false),
+          CustomerDetailsScreen(phone: widget.phone),
+        ],
       ),
     );
   }

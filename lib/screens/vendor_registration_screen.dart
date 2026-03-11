@@ -6,7 +6,8 @@ import '../models/category.dart';
 import '../services/vendor_api.dart';
 import 'map_picker_screen.dart';
 import 'vendor_profile_screen.dart';
-import '../helpers/otp_helper.dart';
+import '../helpers/pin_auth_helper.dart';
+import '../helpers/device_helper.dart';
 
 class VendorRegistrationScreen extends StatefulWidget {
   final String phone;
@@ -20,151 +21,44 @@ class VendorRegistrationScreen extends StatefulWidget {
 class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _businessController = TextEditingController();
   final _categoryController = TextEditingController();
   TextEditingController? _categoryFieldController;
-  final _otpController = TextEditingController();
+  final _pinController = TextEditingController();
+  final _securityAnswerController = TextEditingController();
   bool _homeDelivery = false;
 
   bool _isLoading = false;
   bool _agreed = false;
   double? _latitude;
   double? _longitude;
+  bool _showPin = false;
 
-  // ---- OTP state ----
-  bool _otpSent = false;
-  bool _otpVerified = false;
-  int _resendSeconds = 0;
-  Timer? _timer;
-  String _reqId = "";
+  // ---- Security Question state ----
+  String? _selectedSecurityQuestion;
 
-  final categories = Category.predefined();
+  final categories = Category.registrationCategories();
+
+  @override
+  void initState() {
+    super.initState();
+    _phoneController.text = widget.phone;
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _phoneController.dispose();
     _businessController.dispose();
     _categoryController.dispose();
     _categoryFieldController?.dispose();
-    _otpController.dispose();
-    _timer?.cancel();
+    _pinController.dispose();
+    _securityAnswerController.dispose();
     super.dispose();
   }
 
-  // ----------------- OTP Methods (Msg91) -----------------
-  Future<void> _sendOtp() async {
-    setState(() => _isLoading = true);
-    try {
-      final response = await OtpHelper.sendOTP('91${widget.phone}');
-
-      if (response != null && response['type'] == 'success') {
-        // Extract request_id from MSG91 response
-        String reqId = response['request_id'] ?? '';
-        debugPrint('📝 Extracted Request ID: $reqId');
-
-        setState(() {
-          _reqId = reqId;
-          _otpSent = true;
-          _resendSeconds = 60;
-        });
-        _startResendTimer();
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('OTP sent'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        _showError('Failed to send OTP');
-      }
-    } catch (e) {
-      _showError('OTP send error: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _verifyOtp() async {
-    if (_otpController.text.isEmpty) {
-      _showError('Enter OTP');
-      return;
-    }
-    setState(() => _isLoading = true);
-    try {
-      debugPrint('🔐 Verifying OTP with Request ID: $_reqId');
-      final response = await OtpHelper.verifyOTP(
-        '91${widget.phone}',
-        _otpController.text.trim(),
-        _reqId,
-      );
-      if (response != null && response['type'] == 'success') {
-        setState(() => _otpVerified = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('OTP verified'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        _showError('Invalid or expired OTP');
-      }
-    } catch (e) {
-      _showError('OTP verification failed: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _resendOtp() async {
-    if (_reqId.isEmpty) {
-      _showError('No OTP request to retry');
-      return;
-    }
-    setState(() => _isLoading = true);
-    try {
-      final response = await OtpHelper.sendOTP('91${widget.phone}');
-      if (response != null && response['type'] == 'success') {
-        // Update request_id on resend
-        String reqId = response['request_id'] ?? '';
-        debugPrint('📝 New Request ID on Resend: $reqId');
-
-        setState(() {
-          _reqId = reqId;
-          _resendSeconds = 60;
-        });
-        _startResendTimer();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('OTP resent'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        _showError('Failed to resend OTP');
-      }
-    } catch (e) {
-      _showError('Resend failed: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  void _startResendTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_resendSeconds <= 0) {
-        timer.cancel();
-        setState(() {});
-      } else {
-        setState(() => _resendSeconds--);
-      }
-    });
-  }
+  // --------- PIN Methods ---------
 
   void _showError(String msg) {
     ScaffoldMessenger.of(
@@ -172,54 +66,107 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
     ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
   }
 
-  // ----------------- Registration -----------------
+  // ✅ Register vendor with PIN and security question
   Future<void> _register() async {
-    if (!_otpVerified) {
-      _showError('Please verify OTP first');
+    // ✅ Validate all form fields
+    if (!_formKey.currentState!.validate()) {
+      _showError('Please fill all fields properly');
       return;
     }
 
-    if (!_formKey.currentState!.validate() ||
-        _latitude == null ||
-        _longitude == null) {
-      _showError('Please fill all fields and pick location');
+    // ✅ Validate PIN
+    if (_pinController.text.isEmpty) {
+      _showError('Enter PIN');
+      return;
+    }
+    if (_pinController.text.length != 4) {
+      _showError('PIN must be 4 digits');
+      return;
+    }
+
+    // ✅ Validate security question
+    if (_selectedSecurityQuestion == null ||
+        _selectedSecurityQuestion!.isEmpty) {
+      _showError('Select a security question');
+      return;
+    }
+
+    // ✅ Validate security answer
+    if (_securityAnswerController.text.trim().isEmpty) {
+      _showError('Enter security answer');
+      return;
+    }
+
+    // ✅ Validate location
+    if (_latitude == null || _longitude == null) {
+      _showError('Please pick a location');
       return;
     }
 
     setState(() => _isLoading = true);
 
-    final categoryText =
-        _categoryFieldController?.text.trim().isNotEmpty == true
-        ? _categoryFieldController!.text
-        : _categoryController.text;
-
-    final vendor = Vendor(
-      name: _nameController.text.trim(),
-      businessName: _businessController.text.trim(),
-      category: categoryText.trim(),
-      phone: widget.phone,
-      latitude: _latitude,
-      longitude: _longitude,
-      available: true,
-      vendorType: 'vendor',
-      homeDelivery: _homeDelivery,
-    );
-
     try {
+      final phone = _phoneController.text.trim();
+      final deviceId = await DeviceHelper.getDeviceId();
+
+      // ✅ Step 1: Register PIN and security details in LoginDetails
+      final pinResponse = await PinAuthHelper.registerWithPin(
+        phone: phone,
+        name: _nameController.text.trim(),
+        pin: _pinController.text,
+        deviceId: deviceId,
+        userType: 'vendor',
+        securityQuestion: _selectedSecurityQuestion,
+        securityAnswer: _securityAnswerController.text.trim(),
+      );
+
+      if (pinResponse == null || pinResponse['type'] != 'success') {
+        final errorMsg = pinResponse?['message'] ?? 'Failed to register PIN';
+        _showError(errorMsg);
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      // ✅ Step 2: Register vendor profile
+      final categoryText =
+          _categoryFieldController?.text.trim().isNotEmpty == true
+          ? _categoryFieldController!.text
+          : _categoryController.text;
+
+      final vendor = Vendor(
+        name: _nameController.text.trim(),
+        businessName: _businessController.text.trim(),
+        category: categoryText.trim(),
+        phone: phone,
+        latitude: _latitude,
+        longitude: _longitude,
+        available: true,
+        vendorType: 'vendor',
+        homeDelivery: _homeDelivery,
+      );
+
       final created = await registerVendor(vendor);
-      final vendorX = await getVendorByPhone(widget.phone);
+      final vendorX = await getVendorByPhone(phone);
       await SessionHelper.saveSession(
         vendorX.id ?? '',
         vendorX.phone,
         "vendor",
         vendorX.name,
       );
+
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Registration successful!'),
+          backgroundColor: Colors.green,
+        ),
+      );
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => VendorProfileScreen(vendor: created)),
       );
     } catch (e) {
-      _showError('Register failed: $e');
+      _showError('Registration failed: $e');
+      debugPrint('Registration Error: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -256,7 +203,7 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Phone + OTP
+              // Phone Number
               Row(
                 children: [
                   SizedBox(
@@ -270,56 +217,108 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextFormField(
-                      initialValue: widget.phone,
-                      enabled: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Mobile Number',
-                      ),
+                      controller: _phoneController,
+                      enabled: widget.phone.isEmpty,
+                      keyboardType: TextInputType.phone,
+                      maxLength: 10,
+                      decoration: InputDecoration(labelText: 'Mobile Number'),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Enter phone number';
+                        if (v.length != 10) return 'Phone must be 10 digits';
+                        if (!RegExp(r'^\d+$').hasMatch(v)) {
+                          return 'Only digits allowed';
+                        }
+                        return null;
+                      },
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: (_isLoading || _resendSeconds > 0 && _otpSent)
-                        ? null
-                        : _sendOtp,
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Send OTP'),
                   ),
                 ],
               ),
-              if (_otpSent && !_otpVerified) ...[
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _otpController,
-                  decoration: const InputDecoration(labelText: 'Enter OTP'),
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    ElevatedButton(
-                      onPressed: _isLoading ? null : _verifyOtp,
-                      child: const Text('Verify OTP'),
+              // PIN Input - Always visible
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _pinController,
+                decoration: InputDecoration(
+                  labelText: 'Enter PIN (4 digits)',
+                  prefixIcon: const Icon(Icons.lock, color: Color(0xFFED8936)),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _showPin ? Icons.visibility : Icons.visibility_off,
                     ),
-                    const SizedBox(width: 12),
-                    if (_resendSeconds > 0)
-                      Text("Resend in $_resendSeconds s")
-                    else
-                      TextButton(
-                        onPressed: _isLoading ? null : _resendOtp,
-                        child: const Text('Resend'),
-                      ),
-                  ],
+                    onPressed: () {
+                      setState(() => _showPin = !_showPin);
+                    },
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey[50],
                 ),
-              ],
+                keyboardType: TextInputType.number,
+                obscureText: !_showPin,
+                maxLength: 4,
+              ),
+              // Security Question - Always shown (before and after PIN set)
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedSecurityQuestion,
+                hint: const Text('Select a security question'),
+                isExpanded: true,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(
+                    Icons.help_outline,
+                    color: Color(0xFFED8936),
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey[50],
+                ),
+                items:
+                    [
+                      'What is your mother\'s maiden name?',
+                      'What was the name of your first pet?',
+                      'In what city were you born?',
+                      'What is your favorite book?',
+                      'What is the name of your elementary school?',
+                      'What is your favorite color?',
+                      'What was the make of your first car?',
+                      'What is your favorite movie?',
+                      'What is your favorite sport?',
+                      'What is your favorite food?',
+                    ].map((question) {
+                      return DropdownMenuItem<String>(
+                        value: question,
+                        child: Text(question, overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                onChanged: (value) {
+                  setState(() => _selectedSecurityQuestion = value);
+                },
+                validator: (value) =>
+                    value == null ? 'Select a security question' : null,
+              ),
+              const SizedBox(height: 12),
+              // Security Answer - Always shown
+              TextFormField(
+                controller: _securityAnswerController,
+                decoration: InputDecoration(
+                  labelText: 'Answer to security question',
+                  prefixIcon: const Icon(
+                    Icons.vpn_key,
+                    color: Color(0xFFED8936),
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey[50],
+                ),
+                validator: (value) =>
+                    value == null || value.isEmpty ? 'Enter your answer' : null,
+              ),
 
               const SizedBox(height: 12),
               TextFormField(
@@ -329,39 +328,29 @@ class _VendorRegistrationScreenState extends State<VendorRegistrationScreen> {
                     v == null || v.isEmpty ? 'Enter business name' : null,
               ),
               const SizedBox(height: 12),
-              Autocomplete<Category>(
-                optionsBuilder: (textEditingValue) {
-                  final query = textEditingValue.text.toLowerCase();
-                  if (query.isEmpty) return categories;
-                  return categories.where(
-                    (c) => c.name.toLowerCase().contains(query),
-                  );
+              DropdownButtonFormField<Category>(
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                  hintText: 'Select your business category',
+                ),
+                items: categories
+                    .map(
+                      (cat) => DropdownMenuItem<Category>(
+                        value: cat,
+                        child: Text(cat.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (Category? newCategory) {
+                  if (newCategory != null) {
+                    _categoryController.text = newCategory.name;
+                    if (_categoryFieldController != null) {
+                      _categoryFieldController!.text = newCategory.name;
+                    }
+                  }
                 },
-                displayStringForOption: (Category option) => option.name,
-                fieldViewBuilder:
-                    (context, textController, focusNode, onFieldSubmitted) {
-                      _categoryFieldController = textController;
-
-                      // Pre-fill if a category is already selected
-                      if (_categoryController.text.isNotEmpty &&
-                          textController.text.isEmpty) {
-                        textController.text = _categoryController.text;
-                      }
-
-                      return TextFormField(
-                        controller: textController,
-                        focusNode: focusNode,
-                        decoration: const InputDecoration(
-                          labelText: 'Category',
-                        ),
-                        validator: (v) =>
-                            v == null || v.isEmpty ? 'Enter category' : null,
-                      );
-                    },
-                onSelected: (Category selection) {
-                  _categoryController.text = selection.name;
-                  _categoryFieldController?.text = selection.name;
-                },
+                validator: (value) =>
+                    value == null ? 'Please select a category' : null,
               ),
 
               const SizedBox(height: 12),
